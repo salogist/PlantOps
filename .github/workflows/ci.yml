@@ -1,0 +1,76 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  test:
+    name: Build, Vet & Test
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_USER: plantops
+          POSTGRES_PASSWORD: plantops_secret_password
+          POSTGRES_DB: plantops_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+          cache: true
+
+      - name: Verify Formatting
+        run: |
+          DIFF=$(gofmt -s -l .)
+          if [ -n "$DIFF" ]; then
+            echo "gofmt found unformatted files:"
+            echo "$DIFF"
+            exit 1
+          fi
+
+      - name: Go Vet
+        run: go vet ./...
+
+      - name: Install Tools
+        run: |
+          go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.27.0
+          go install github.com/pressly/goose/v3/cmd/goose@v3.22.0
+
+      - name: Verify SQLC Generate Clean Diff
+        run: |
+          sqlc generate
+          git diff --exit-code db/generated/
+
+      - name: Run Database Migrations
+        env:
+          DATABASE_URL: postgres://plantops:plantops_secret_password@localhost:5432/plantops_test?sslmode=disable
+        run: |
+          go run cmd/migrate/main.go up
+
+      - name: Run Tests with Race Detector
+        env:
+          DATABASE_URL: postgres://plantops:plantops_secret_password@localhost:5432/plantops_test?sslmode=disable
+        run: |
+          go test -race -v -coverprofile=coverage.txt ./...
+
+      - name: Build Binaries
+        run: |
+          go build -v -o bin/api cmd/api/main.go
+          go build -v -o bin/migrate cmd/migrate/main.go

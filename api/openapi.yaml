@@ -1,0 +1,442 @@
+openapi: 3.1.0
+info:
+  title: PlantOps REST API
+  description: A practical production downtime and maintenance operations system for small and medium-sized manufacturing plants.
+  version: 1.0.0
+servers:
+  - url: http://localhost:8080
+    description: Local development server
+
+paths:
+  /health:
+    get:
+      summary: Liveness health check
+      responses:
+        '200':
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: "ok" }
+                  time: { type: string, format: date-time }
+
+  /ready:
+    get:
+      summary: Readiness check (validates database connection)
+      responses:
+        '200':
+          description: Service and dependencies are ready
+        '503':
+          description: Service dependencies unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+
+  /metrics:
+    get:
+      summary: Prometheus metrics endpoint
+      responses:
+        '200':
+          description: Prometheus formatted plain text metrics
+          content:
+            text/plain:
+              schema:
+                type: string
+
+  /api/v1/auth/register:
+    post:
+      summary: Register a new owner and organization
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password, organization_name]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, minLength: 8 }
+                full_name: { type: string }
+                organization_name: { type: string }
+                facility_name: { type: string }
+                facility_code: { type: string }
+                facility_time_zone: { type: string, default: "Asia/Tehran" }
+      responses:
+        '201':
+          description: Account created successfully
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /api/v1/auth/login:
+    post:
+      summary: Authenticate with email and password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+      responses:
+        '200':
+          description: Login successful, returns session token and sets cookie
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/auth/logout:
+    post:
+      summary: Invalidate current session
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      responses:
+        '204':
+          description: Session invalidated
+
+  /api/v1/auth/me:
+    get:
+      summary: Retrieve current authenticated user and organization memberships
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      responses:
+        '200':
+          description: User profile and active memberships
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/facilities/{facilityID}/assets:
+    get:
+      summary: List assets in facility
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: facilityID
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: status
+          in: query
+          schema: { type: string, enum: [active, under_maintenance, retired] }
+        - name: search
+          in: query
+          schema: { type: string }
+        - name: limit
+          in: query
+          schema: { type: integer, default: 25, maximum: 100 }
+        - name: offset
+          in: query
+          schema: { type: integer, default: 0 }
+      responses:
+        '200':
+          description: Paginated asset list
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      summary: Create a new asset in facility
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: facilityID
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [asset_code, name]
+              properties:
+                asset_code: { type: string }
+                name: { type: string }
+                production_line_id: { type: string, format: uuid }
+                asset_type: { type: string, default: "general" }
+                manufacturer: { type: string }
+                model: { type: string }
+                serial_number: { type: string }
+      responses:
+        '201':
+          description: Asset created
+        '409':
+          description: Duplicate asset code in facility
+
+  /api/v1/facilities/{facilityID}/downtime-events:
+    get:
+      summary: List downtime events
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: facilityID
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: status
+          in: query
+          schema: { type: string, enum: [open, resolved, cancelled] }
+        - name: category
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: List of downtime events
+    post:
+      summary: Report a downtime event
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: facilityID
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [category]
+              properties:
+                asset_id: { type: string, format: uuid }
+                production_line_id: { type: string, format: uuid }
+                category: { type: string, enum: [mechanical, electrical, power_outage, material_shortage, process_issue, operator_reported, other] }
+                description: { type: string }
+                started_at: { type: string, format: date-time }
+      responses:
+        '201':
+          description: Downtime reported
+        '409':
+          description: Asset already has an active open downtime event
+
+  /api/v1/facilities/{facilityID}/downtime-events/{eventID}/resolve:
+    post:
+      summary: Resolve an open downtime event
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: facilityID
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: eventID
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                ended_at: { type: string, format: date-time }
+      responses:
+        '200':
+          description: Downtime resolved
+
+  /api/v1/facilities/{facilityID}/work-orders:
+    get:
+      summary: List work orders
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: facilityID
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: status
+          in: query
+          schema: { type: string, enum: [open, in_progress, on_hold, completed, cancelled] }
+      responses:
+        '200':
+          description: List of work orders
+    post:
+      summary: Create a maintenance work order
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: facilityID
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title]
+              properties:
+                asset_id: { type: string, format: uuid }
+                downtime_event_id: { type: string, format: uuid }
+                title: { type: string }
+                description: { type: string }
+                priority: { type: string, enum: [low, normal, high, critical], default: normal }
+                assigned_to_user_id: { type: string, format: uuid }
+                due_at: { type: string, format: date-time }
+      responses:
+        '201':
+          description: Work order created
+        '409':
+          description: Duplicate active work order for downtime event
+
+  /api/v1/facilities/{facilityID}/work-orders/{workOrderID}/complete:
+    post:
+      summary: Complete a work order
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: facilityID
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: workOrderID
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [resolution_summary]
+              properties:
+                resolution_summary: { type: string, minLength: 1 }
+                completed_at: { type: string, format: date-time }
+      responses:
+        '200':
+          description: Work order completed
+
+  /api/v1/facilities/{facilityID}/calendar:
+    get:
+      summary: Composite calendar with conflict warnings
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: facilityID
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: from
+          in: query
+          schema: { type: string, format: date-time }
+        - name: to
+          in: query
+          schema: { type: string, format: date-time }
+      responses:
+        '200':
+          description: Calendar events and conflict warnings
+
+  /api/v1/facilities/{facilityID}/analytics/downtime-summary:
+    get:
+      summary: Key downtime metrics (MTTR, duration, costs)
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: facilityID
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Downtime summary metrics
+
+  /api/v1/facilities/{facilityID}/analytics/export:
+    get:
+      summary: Export authorized downtime history to CSV
+      security:
+        - BearerAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: facilityID
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: CSV file attachment
+          content:
+            text/csv:
+              schema:
+                type: string
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+    CookieAuth:
+      type: apiKey
+      in: cookie
+      name: plantops_session
+
+  schemas:
+    ProblemDetails:
+      type: object
+      required: [type, title, status, detail, code]
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
+        code: { type: string }
+        request_id: { type: string }
+        field_errors:
+          type: array
+          items:
+            type: object
+            properties:
+              field: { type: string }
+              message: { type: string }
+
+  responses:
+    ValidationError:
+      description: Invalid request parameters or body
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+    Unauthorized:
+      description: Authentication required or invalid session
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+    Forbidden:
+      description: Permission denied for organization or facility
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+    NotFound:
+      description: Requested resource was not found
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+    Conflict:
+      description: State conflict or database constraint violation
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'

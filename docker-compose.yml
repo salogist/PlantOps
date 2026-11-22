@@ -1,0 +1,52 @@
+version: "3.8"
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: plantops-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: plantops
+      POSTGRES_PASSWORD: plantops_secret_password
+      POSTGRES_DB: plantops_dev
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U plantops -d plantops_dev"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: plantops-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    environment:
+      ENV: development
+      PORT: 8080
+      DATABASE_URL: postgres://plantops:plantops_secret_password@postgres:5432/plantops_dev?sslmode=disable
+      SESSION_COOKIE_NAME: plantops_session
+      SESSION_COOKIE_SECURE: "false"
+      LOG_LEVEL: debug
+
+  # Optional Redis service - disabled by default via profiles
+  redis:
+    image: redis:7-alpine
+    container_name: plantops-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    profiles:
+      - redis
+
+volumes:
+  pgdata:
