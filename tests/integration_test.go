@@ -129,6 +129,38 @@ func TestHealthAndReadinessEndpoints(t *testing.T) {
 	}
 }
 
+func TestDocumentationEndpoints(t *testing.T) {
+	router, db, _ := setupTestApp(t)
+	defer db.Close()
+
+	// 1. GET /openapi.yaml
+	rec := doJSON(t, router, http.MethodGet, "/openapi.yaml", nil, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK from /openapi.yaml, got %d", rec.Code)
+	}
+	if !bytes.Contains(rec.Body.Bytes(), []byte("openapi: 3.1.0")) {
+		t.Errorf("expected openapi: 3.1.0 in spec response")
+	}
+
+	// 2. GET /docs
+	rec = doJSON(t, router, http.MethodGet, "/docs", nil, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK from /docs, got %d", rec.Code)
+	}
+	if !bytes.Contains(rec.Body.Bytes(), []byte("api-reference")) {
+		t.Errorf("expected scalar api-reference in /docs")
+	}
+
+	// 3. GET /swagger
+	rec = doJSON(t, router, http.MethodGet, "/swagger", nil, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK from /swagger, got %d", rec.Code)
+	}
+	if !bytes.Contains(rec.Body.Bytes(), []byte("swagger-ui")) {
+		t.Errorf("expected swagger-ui in /swagger")
+	}
+}
+
 func TestFullOperationalWorkflow(t *testing.T) {
 	router, db, _ := setupTestApp(t)
 	defer db.Close()

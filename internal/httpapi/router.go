@@ -65,13 +65,18 @@ func NewRouter(deps RouterDependencies) http.Handler {
 	woHandler := handlers.NewWorkOrderHandler(woService, deps.Queries)
 	schedHandler := handlers.NewSchedulingHandler(schedService, deps.Queries)
 	analyticsHandler := handlers.NewAnalyticsHandler(analyticsService, deps.Queries)
+	docsHandler := handlers.NewDocsHandler()
 
 	// Auth Middleware
 	authMiddleware := appMiddleware.NewAuthMiddleware(authService, deps.Config.SessionCookieName)
 
-	// Infrastructure Endpoints
+	// Infrastructure & Documentation Endpoints
 	r.Get("/health", healthHandler.Health)
 	r.Get("/ready", healthHandler.Ready)
+	r.Get("/openapi.yaml", docsHandler.OpenAPISpec)
+	r.Get("/docs", docsHandler.ScalarDocs)
+	r.Get("/docs/swagger", docsHandler.SwaggerDocs)
+	r.Get("/swagger", docsHandler.SwaggerDocs)
 	if deps.Metrics != nil {
 		r.Get("/metrics", deps.Metrics.Handler())
 	}
