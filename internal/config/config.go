@@ -37,7 +37,7 @@ func Load() (*Config, error) {
 	cfg := &Config{
 		Environment:             getEnv("ENV", "development"),
 		Port:                    getEnvInt("PORT", 8080),
-		DatabaseURL:             getEnv("DATABASE_URL", "postgres://salarkouchaki@localhost:5432/plantops_dev?sslmode=disable"),
+		DatabaseURL:             getEnv("DATABASE_URL", "postgres://plantops:plantops_secret_password@localhost:5432/plantops_dev?sslmode=disable"),
 		DatabaseMaxConns:        int32(getEnvInt("DATABASE_MAX_CONNS", 25)),
 		DatabaseMinConns:        int32(getEnvInt("DATABASE_MIN_CONNS", 5)),
 		DatabaseMaxIdleTime:     getEnvDuration("DATABASE_MAX_IDLE_TIME", 15*time.Minute),

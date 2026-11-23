@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"sync"
 	"testing"
 	"time"
@@ -22,10 +23,15 @@ import (
 
 func setupTestApp(t *testing.T) (http.Handler, *database.DB, *config.Config) {
 	t.Helper()
+	dbURL := os.Getenv("TEST_DATABASE_URL")
+	if dbURL == "" {
+		dbURL = "postgres://plantops:plantops_secret_password@localhost:5432/plantops_test?sslmode=disable"
+	}
+
 	cfg := &config.Config{
 		Environment:             "test",
 		Port:                    8080,
-		DatabaseURL:             "postgres://salarkouchaki@localhost:5432/plantops_test?sslmode=disable",
+		DatabaseURL:             dbURL,
 		DatabaseMaxConns:        10,
 		DatabaseMinConns:        2,
 		DatabaseMaxIdleTime:     5 * time.Minute,

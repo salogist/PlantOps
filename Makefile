@@ -1,3 +1,8 @@
+DATABASE_URL ?= postgres://plantops:plantops_secret_password@localhost:5432/plantops_dev?sslmode=disable
+TEST_DATABASE_URL ?= postgres://plantops:plantops_secret_password@localhost:5432/plantops_test?sslmode=disable
+export DATABASE_URL
+export TEST_DATABASE_URL
+
 .PHONY: all build test test-race vet lint migrate-up migrate-down migrate-status run generate clean docker-build
 
 all: build test
