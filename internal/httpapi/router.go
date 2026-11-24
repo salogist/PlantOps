@@ -3,6 +3,7 @@ package httpapi
 import (
 	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
@@ -17,6 +18,7 @@ import (
 	appMiddleware "github.com/plantops/plantops/internal/httpapi/middleware"
 	"github.com/plantops/plantops/internal/organization"
 	"github.com/plantops/plantops/internal/platform/audit"
+	"github.com/plantops/plantops/internal/platform/cache"
 	"github.com/plantops/plantops/internal/platform/database"
 	"github.com/plantops/plantops/internal/platform/observability"
 	"github.com/plantops/plantops/internal/platform/ratelimit"
@@ -30,7 +32,8 @@ type RouterDependencies struct {
 	Queries     *generated.Queries
 	Logger      *slog.Logger
 	Metrics     *observability.Metrics
-	RateLimiter *ratelimit.Limiter
+	RateLimiter ratelimit.RateLimiter
+	Cache       cache.Cache
 }
 
 func NewRouter(deps RouterDependencies) http.Handler {
@@ -123,15 +126,21 @@ func NewRouter(deps RouterDependencies) http.Handler {
 			auth.Post("/facilities/{facilityID}/assets/{assetID}/retire", assetHandler.Retire)
 
 			// Downtime Events
+			idem := deps.Cache
+			if idem == nil {
+				idem = cache.NewMemoryCache()
+			}
+			idemMW := appMiddleware.Idempotency(idem, 24*time.Hour)
+
 			auth.Get("/facilities/{facilityID}/downtime-events", dtHandler.List)
-			auth.Post("/facilities/{facilityID}/downtime-events", dtHandler.Report)
+			auth.With(idemMW).Post("/facilities/{facilityID}/downtime-events", dtHandler.Report)
 			auth.Get("/facilities/{facilityID}/downtime-events/{eventID}", dtHandler.Get)
 			auth.Post("/facilities/{facilityID}/downtime-events/{eventID}/resolve", dtHandler.Resolve)
 			auth.Post("/facilities/{facilityID}/downtime-events/{eventID}/cancel", dtHandler.Cancel)
 
 			// Work Orders & Maintenance
 			auth.Get("/facilities/{facilityID}/work-orders", woHandler.List)
-			auth.Post("/facilities/{facilityID}/work-orders", woHandler.Create)
+			auth.With(idemMW).Post("/facilities/{facilityID}/work-orders", woHandler.Create)
 			auth.Get("/facilities/{facilityID}/work-orders/{workOrderID}", woHandler.Get)
 			auth.Patch("/facilities/{facilityID}/work-orders/{workOrderID}/status", woHandler.UpdateStatus)
 			auth.Post("/facilities/{facilityID}/work-orders/{workOrderID}/assign", woHandler.Assign)

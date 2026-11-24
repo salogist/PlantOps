@@ -37,8 +37,9 @@ services:
       SESSION_COOKIE_SECURE: "false"
       LOG_LEVEL: debug
       OTEL_EXPORTER_OTLP_ENDPOINT: http://tempo:4318
+      REDIS_URL: redis://redis:6379/0
 
-  # Optional Redis service - disabled by default via profiles
+  # Optional Redis service - enabled via --profile redis or --profile scaling
   redis:
     image: redis:7-alpine
     container_name: plantops-redis
@@ -47,6 +48,21 @@ services:
       - "6379:6379"
     profiles:
       - redis
+      - scaling
+
+  # Load Balancer for stateless multi-replica API scaling
+  lb:
+    image: caddy:2-alpine
+    container_name: plantops-lb
+    restart: unless-stopped
+    ports:
+      - "8088:80"
+    volumes:
+      - ./deploy/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+    depends_on:
+      - api
+    profiles:
+      - scaling
 
   # Observability & SRE stack (Prometheus, Tempo, Grafana)
   prometheus:

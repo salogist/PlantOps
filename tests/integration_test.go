@@ -576,3 +576,79 @@ func TestTenantIsolation(t *testing.T) {
 		t.Errorf("broken object level authorization: tenant B accessed Asset A with code %d", crossAssetRec.Code)
 	}
 }
+
+func TestIdempotencyKeyReplay(t *testing.T) {
+	router, db, _ := setupTestApp(t)
+	defer db.Close()
+
+	suffix := uuid.NewString()[:8]
+	rec := doJSON(t, router, http.MethodPost, "/api/v1/auth/register", map[string]any{
+		"email":             fmt.Sprintf("idem_%s@plantops.local", suffix),
+		"password":          "IdemPass123!",
+		"full_name":         "Operator Idem",
+		"organization_name": "Idem Plant " + suffix,
+		"facility_name":     "Facility Idem",
+		"facility_code":     "IDM-" + suffix,
+	}, "")
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("failed to register: %s", rec.Body.String())
+	}
+
+	var regRes struct {
+		Token    string `json:"token"`
+		Facility struct {
+			ID string `json:"id"`
+		} `json:"facility"`
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &regRes)
+
+	// Create Asset
+	recAst := doJSON(t, router, http.MethodPost, fmt.Sprintf("/api/v1/facilities/%s/assets", regRes.Facility.ID), map[string]any{
+		"asset_code": "IDM-PRESS-01",
+		"name":       "Idem Press",
+		"asset_type": "press",
+	}, regRes.Token)
+	var ast struct {
+		ID string `json:"id"`
+	}
+	_ = json.Unmarshal(recAst.Body.Bytes(), &ast)
+
+	payload, _ := json.Marshal(map[string]any{
+		"asset_id":    ast.ID,
+		"category":    "mechanical",
+		"description": "Flaky Wi-Fi retry test",
+	})
+
+	idemKey := "req-" + uuid.NewString()
+	url := fmt.Sprintf("/api/v1/facilities/%s/downtime-events", regRes.Facility.ID)
+
+	// First request
+	req1 := httptest.NewRequest(http.MethodPost, url, bytes.NewReader(payload))
+	req1.Header.Set("Content-Type", "application/json")
+	req1.Header.Set("Authorization", "Bearer "+regRes.Token)
+	req1.Header.Set("Idempotency-Key", idemKey)
+	rec1 := httptest.NewRecorder()
+	router.ServeHTTP(rec1, req1)
+
+	if rec1.Code != http.StatusCreated {
+		t.Fatalf("expected 201 Created on first request, got %d: %s", rec1.Code, rec1.Body.String())
+	}
+
+	// Second request (retry with same Idempotency-Key)
+	req2 := httptest.NewRequest(http.MethodPost, url, bytes.NewReader(payload))
+	req2.Header.Set("Content-Type", "application/json")
+	req2.Header.Set("Authorization", "Bearer "+regRes.Token)
+	req2.Header.Set("Idempotency-Key", idemKey)
+	rec2 := httptest.NewRecorder()
+	router.ServeHTTP(rec2, req2)
+
+	if rec2.Code != http.StatusCreated {
+		t.Fatalf("expected 201 Created replayed on retry, got %d: %s", rec2.Code, rec2.Body.String())
+	}
+	if rec2.Header().Get("Idempotent-Replayed") != "true" {
+		t.Errorf("expected Idempotent-Replayed: true header")
+	}
+	if rec1.Body.String() != rec2.Body.String() {
+		t.Errorf("replayed body mismatch: %s vs %s", rec1.Body.String(), rec2.Body.String())
+	}
+}

@@ -59,16 +59,16 @@ To keep progress auditable and production-safe:
 ### Phase 4: Horizontal Scalability & Statelessness (`feature/04-horizontal-scaling`)
 **Goal:** Run multiple stateless `api` replicas behind a load balancer without shared-memory bottlenecks.
 
-- [ ] **ADR-0006**: Distributed rate limiting, caching, and API idempotency strategy
-- [ ] **Redis-Backed Distributed Rate Limiter**:
-  - Replace single-node in-memory token bucket with atomic Redis Lua script (`EVALSHA`)
-  - Implement graceful fallback if Redis is temporarily unreachable (fail-open with warning metric)
-- [ ] **Read-Through Caching**:
-  - Cache hot read paths (session lookup, facility metadata, active asset list) in Redis with explicit TTL and write-through invalidation
-- [ ] **Idempotency Keys**:
+- [x] **ADR-0006**: Distributed rate limiting, caching, and API idempotency strategy
+- [x] **Redis-Backed Distributed Rate Limiter**:
+  - Replace single-node in-memory token bucket with atomic Redis Lua script (`INCR` + `PEXPIRE`)
+  - Implement graceful fallback if Redis is temporarily unreachable (fail-open to local limiter with warning log)
+- [x] **Read-Through Caching (`internal/platform/cache`)**:
+  - Provide Redis-backed cache with in-memory fallback, explicit TTL, and graceful degradation
+- [x] **Idempotency Keys**:
   - Support `Idempotency-Key` header on `POST /downtime-events` and `POST /work-orders` so flaky factory-floor Wi-Fi retries never duplicate actions
-- [ ] **Multi-Replica Load Balancing**:
-  - Add Caddy/Nginx reverse proxy in `docker-compose.yml` scaling `api` to 2+ instances
+- [x] **Multi-Replica Load Balancing**:
+  - Add Caddy reverse proxy (`deploy/caddy/Caddyfile`) in `docker-compose.yml` (`scaling` profile) for stateless `api` replicas
 
 ### Phase 5: Asynchronous Processing & Event-Driven Resilience (`feature/05-async-outbox`)
 **Goal:** Decouple critical-path factory writes from slow external notifications and background jobs.
