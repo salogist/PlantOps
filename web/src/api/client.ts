@@ -118,19 +118,21 @@ export const api = {
   },
 
   organizations: {
-    list: () => request<PaginatedResponse<Organization>>('/organizations?limit=100'),
+    list: async () => (await request<Organization[] | null>('/organizations?limit=100')) || [],
   },
 
   facilities: {
-    list: (orgId: string) =>
-      request<PaginatedResponse<Facility>>(`/organizations/${orgId}/facilities?limit=100`),
+    list: async (orgId: string) =>
+      (await request<Facility[] | null>(`/organizations/${orgId}/facilities?limit=100`)) || [],
     create: (orgId: string, body: { name: string; code: string; time_zone: string }) =>
       request<Facility>(`/organizations/${orgId}/facilities`, {
         method: 'POST',
         body: JSON.stringify(body),
       }),
-    listLines: (facilityId: string) =>
-      request<PaginatedResponse<ProductionLine>>(`/facilities/${facilityId}/production-lines?limit=100`),
+    listLines: async (facilityId: string) =>
+      (await request<ProductionLine[] | null>(
+        `/facilities/${facilityId}/production-lines?limit=100`
+      )) || [],
     createLine: (facilityId: string, body: { name: string; code: string }) =>
       request<ProductionLine>(`/facilities/${facilityId}/production-lines`, {
         method: 'POST',
@@ -230,10 +232,10 @@ export const api = {
         method: 'POST',
         body: JSON.stringify(body),
       }),
-    listNotes: (facilityId: string, workOrderId: string) =>
-      request<PaginatedResponse<WorkOrderNote>>(
+    listNotes: async (facilityId: string, workOrderId: string) =>
+      (await request<WorkOrderNote[] | null>(
         `/facilities/${facilityId}/work-orders/${workOrderId}/notes?limit=100`
-      ),
+      )) || [],
     addNote: (facilityId: string, workOrderId: string, note: string) =>
       request<WorkOrderNote>(`/facilities/${facilityId}/work-orders/${workOrderId}/notes`, {
         method: 'POST',
@@ -242,8 +244,8 @@ export const api = {
   },
 
   scheduling: {
-    listShifts: (facilityId: string) =>
-      request<PaginatedResponse<FacilityShift>>(`/facilities/${facilityId}/shifts?limit=100`),
+    listShifts: async (facilityId: string) =>
+      (await request<FacilityShift[] | null>(`/facilities/${facilityId}/shifts?limit=100`)) || [],
     createShift: (
       facilityId: string,
       body: { name: string; starts_at_local: string; ends_at_local: string; time_zone: string }
@@ -252,10 +254,10 @@ export const api = {
         method: 'POST',
         body: JSON.stringify(body),
       }),
-    listEnergyWindows: (facilityId: string) =>
-      request<PaginatedResponse<EnergyAvailabilityWindow>>(
+    listEnergyWindows: async (facilityId: string) =>
+      (await request<EnergyAvailabilityWindow[] | null>(
         `/facilities/${facilityId}/energy-windows?limit=100`
-      ),
+      )) || [],
     createEnergyWindow: (
       facilityId: string,
       body: {
@@ -277,8 +279,10 @@ export const api = {
   analytics: {
     downtimeSummary: (facilityId: string) =>
       request<DowntimeSummary>(`/facilities/${facilityId}/analytics/downtime-summary`),
-    byCategory: (facilityId: string) =>
-      request<{ items: CategoryBreakdown[] }>(`/facilities/${facilityId}/analytics/by-category`),
+    byCategory: async (facilityId: string) =>
+      (await request<CategoryBreakdown[] | null>(
+        `/facilities/${facilityId}/analytics/by-category`
+      )) || [],
     workOrders: (facilityId: string) =>
       request<WorkOrderMetrics>(`/facilities/${facilityId}/analytics/work-orders`),
     exportCsvUrl: (facilityId: string) => `/api/v1/facilities/${facilityId}/analytics/export`,

@@ -35,7 +35,7 @@ export const AssetsPage: React.FC = () => {
         api.facilities.listLines(activeFacility.id),
         api.assets.list(activeFacility.id),
       ]);
-      setLines(lineRes.items || []);
+      setLines(lineRes);
       setAssets(astRes.items || []);
     } finally {
       setLoading(false);

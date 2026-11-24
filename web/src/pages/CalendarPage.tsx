@@ -32,8 +32,8 @@ export const CalendarPage: React.FC = () => {
         api.scheduling.listShifts(activeFacility.id),
         api.scheduling.listEnergyWindows(activeFacility.id),
       ]);
-      setShifts(shRes.items || []);
-      setWindows(enRes.items || []);
+      setShifts(shRes);
+      setWindows(enRes);
     } finally {
       setLoading(false);
     }

@@ -79,7 +79,7 @@ export const WorkOrdersPage: React.FC = () => {
     if (!activeFacility) return;
     try {
       const res = await api.workOrders.listNotes(activeFacility.id, wo.id);
-      setNotes(res.items || []);
+      setNotes(res);
     } catch {
       setNotes([]);
     }

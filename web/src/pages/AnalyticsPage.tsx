@@ -18,12 +18,12 @@ export const AnalyticsPage: React.FC = () => {
 
     Promise.all([
       api.analytics.downtimeSummary(activeFacility.id).catch(() => null),
-      api.analytics.byCategory(activeFacility.id).catch(() => ({ items: [] })),
+      api.analytics.byCategory(activeFacility.id).catch(() => []),
       api.analytics.workOrders(activeFacility.id).catch(() => null),
     ]).then(([sum, cat, wo]) => {
       if (cancelled) return;
       setSummary(sum);
-      setCategories(cat.items || []);
+      setCategories(cat);
       setWoMetrics(wo);
       setLoading(false);
     });

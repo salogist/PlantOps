@@ -42,15 +42,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setUser(me.user);
       setMemberships(me.memberships || []);
 
-      const orgRes = await api.organizations.list();
-      const orgs = orgRes.items || [];
+      const orgs = await api.organizations.list();
       setOrganizations(orgs);
 
       if (orgs.length > 0) {
         const org = orgs[0];
         setActiveOrg(org);
-        const facRes = await api.facilities.list(org.id);
-        const facs = facRes.items || [];
+        const facs = await api.facilities.list(org.id);
         setFacilities(facs);
 
         const savedFacId = localStorage.getItem('plantops_facility_id');
@@ -121,8 +119,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const refreshFacilities = async () => {
     if (!activeOrg) return;
-    const facRes = await api.facilities.list(activeOrg.id);
-    const facs = facRes.items || [];
+    const facs = await api.facilities.list(activeOrg.id);
     setFacilities(facs);
     if (!activeFacility && facs.length > 0) {
       setActiveFacilityState(facs[0]);
