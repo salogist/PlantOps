@@ -5,7 +5,13 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/plantops/plantops/internal/platform/observability"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/propagation"
+	"go.opentelemetry.io/otel/trace"
 )
 
 type responseWriterInterceptor struct {
@@ -29,6 +35,7 @@ func (w *responseWriterInterceptor) Write(b []byte) (int, error) {
 }
 
 func Logger(logger *slog.Logger, metrics *observability.Metrics) func(http.Handler) http.Handler {
+	tracer := otel.Tracer("plantops-http")
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			start := time.Now()
@@ -37,8 +44,15 @@ func Logger(logger *slog.Logger, metrics *observability.Metrics) func(http.Handl
 				defer metrics.DecActive()
 			}
 
+			ctx := otel.GetTextMapPropagator().Extract(r.Context(), propagation.HeaderCarrier(r.Header))
+			ctx, span := tracer.Start(ctx, r.Method+" "+r.URL.Path,
+				trace.WithSpanKind(trace.SpanKindServer),
+				trace.WithAttributes(attribute.String("http.request.method", r.Method)),
+			)
+			defer span.End()
+
 			ww := &responseWriterInterceptor{ResponseWriter: w}
-			next.ServeHTTP(ww, r)
+			next.ServeHTTP(ww, r.WithContext(ctx))
 
 			duration := time.Since(start)
 			status := ww.statusCode
@@ -46,20 +60,40 @@ func Logger(logger *slog.Logger, metrics *observability.Metrics) func(http.Handl
 				status = http.StatusOK
 			}
 
-			if metrics != nil {
-				metrics.RecordRequest(r.Method, r.URL.Path, status, duration)
+			routePattern := r.URL.Path
+			if rctx := chi.RouteContext(ctx); rctx != nil && rctx.RoutePattern() != "" {
+				routePattern = rctx.RoutePattern()
+				span.SetName(r.Method + " " + routePattern)
+				span.SetAttributes(attribute.String("http.route", routePattern))
+			}
+			span.SetAttributes(attribute.Int("http.response.status_code", status))
+			if status >= 500 {
+				span.SetStatus(codes.Error, http.StatusText(status))
 			}
 
-			reqID, _ := r.Context().Value(observability.RequestIDKey).(string)
-			logger.Info("http request completed",
+			if metrics != nil {
+				metrics.RecordRequest(r.Method, routePattern, status, duration)
+			}
+
+			reqID, _ := ctx.Value(observability.RequestIDKey).(string)
+			spanCtx := span.SpanContext()
+			attrs := []any{
 				slog.String("request_id", reqID),
 				slog.String("method", r.Method),
 				slog.String("path", r.URL.Path),
+				slog.String("route", routePattern),
 				slog.Int("status", status),
 				slog.Duration("duration", duration),
 				slog.String("client_ip", r.RemoteAddr),
 				slog.Int("bytes", ww.bytesWritten),
-			)
+			}
+			if spanCtx.IsValid() {
+				attrs = append(attrs,
+					slog.String("trace_id", spanCtx.TraceID().String()),
+					slog.String("span_id", spanCtx.SpanID().String()),
+				)
+			}
+			logger.Info("http request completed", attrs...)
 		})
 	}
 }

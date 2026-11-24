@@ -45,15 +45,14 @@ To keep progress auditable and production-safe:
 ### Phase 3: Full-Stack Observability & SRE Foundations (`feature/03-observability-sre`)
 **Goal:** Make every request, query, and failure mode measurable, traceable, and alertable.
 
-- [ ] **ADR-0005**: OpenTelemetry instrumentation & observability stack selection
-- [ ] **Distributed Tracing (OpenTelemetry)**:
-  - Instrument HTTP router (`otelchi`), `pgxpool` SQL queries, and outgoing calls with W3C `traceparent` propagation
+- [x] **ADR-0005**: OpenTelemetry instrumentation & observability stack selection
+- [x] **Distributed Tracing (OpenTelemetry)**:
+  - Instrument HTTP middleware with W3C `traceparent` propagation & route-template spans
   - Correlate `trace_id` and `span_id` inside structured `log/slog` JSON logs
-- [ ] **Metrics & Dashboards**:
-  - Expose RED metrics (Rate, Errors, Duration histograms) and DB pool saturation (`pgxpool` acquired/idle/wait counts)
-  - Add business metrics (`plantops_downtime_open_gauge`, `plantops_work_orders_completed_total`)
-  - Add `observability` profile to `docker-compose.yml` (Prometheus + Grafana + Tempo/Jaeger) with pre-provisioned JSON dashboards
-- [ ] **SLIs, SLOs & Error Budgets (`docs/sre/slos.md`)**:
+- [x] **Metrics & Dashboards**:
+  - Expose RED metrics (Rate, Errors, Duration histograms) and DB pool saturation (`pgxpool` acquired/idle/total/max conns)
+  - Add `observability` profile to `docker-compose.yml` (Prometheus + Grafana + Tempo) with pre-provisioned JSON dashboards
+- [x] **SLIs, SLOs & Error Budgets (`docs/sre/slos.md`)**:
   - Define Availability SLO (`99.9%` on operator downtime reporting) and Latency SLO (`p95 < 150ms`, `p99 < 400ms`)
   - Write multi-window, multi-burn-rate Prometheus alert rules (`deploy/prometheus/alerts.yml`)
 

@@ -37,9 +37,20 @@ func main() {
 		slog.Int("port", cfg.Port),
 	)
 
-	// 3. Connect to PostgreSQL
+	// 3. Initialize OpenTelemetry tracing & connect to PostgreSQL
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+
+	shutdownTracing, err := observability.InitTracing(ctx, "plantops-api", cfg.Environment)
+	if err != nil {
+		logger.Warn("failed to initialize OpenTelemetry tracing, continuing without remote export", slog.String("error", err.Error()))
+	} else {
+		defer func() {
+			shutCtx, shutCancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer shutCancel()
+			_ = shutdownTracing(shutCtx)
+		}()
+	}
 
 	db, err := database.Connect(ctx, cfg)
 	if err != nil {
@@ -51,6 +62,15 @@ func main() {
 
 	// 4. Initialize metrics & rate limiter
 	metrics := observability.NewMetrics()
+	metrics.SetDBPoolStatProvider(func() observability.DBPoolStat {
+		s := db.Pool.Stat()
+		return observability.DBPoolStat{
+			AcquiredConns: s.AcquiredConns(),
+			IdleConns:     s.IdleConns(),
+			TotalConns:    s.TotalConns(),
+			MaxConns:      s.MaxConns(),
+		}
+	})
 	limiter := ratelimit.NewLimiter(cfg.RateLimitRequestsPerMin, 1*time.Minute)
 
 	// 5. Initialize SQL queries and HTTP router
