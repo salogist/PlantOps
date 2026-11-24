@@ -51,7 +51,7 @@ func Load() (*Config, error) {
 		SessionCookieName:       getEnv("SESSION_COOKIE_NAME", "plantops_session"),
 		SessionTTL:              getEnvDuration("SESSION_TTL", 7*24*time.Hour), // 7 days
 		SessionCookieSecure:     getEnvBool("SESSION_COOKIE_SECURE", false),
-		AllowedOrigins:          getEnvSlice("ALLOWED_ORIGINS", []string{"http://localhost:3000", "http://localhost:8080"}),
+		AllowedOrigins:          getEnvSlice("ALLOWED_ORIGINS", []string{"http://localhost:3000", "http://localhost:8080", "http://localhost:5173"}),
 		RateLimitRequestsPerMin: getEnvInt("RATE_LIMIT_REQUESTS_PER_MIN", 120),
 		RateLimitLoginAttempts:  getEnvInt("RATE_LIMIT_LOGIN_ATTEMPTS", 10),
 		RateLimitLoginWindow:    getEnvDuration("RATE_LIMIT_LOGIN_WINDOW", 15*time.Minute),
