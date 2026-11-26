@@ -8,10 +8,13 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/plantops/plantops/db/generated"
 	"github.com/plantops/plantops/internal/platform/audit"
+	"github.com/plantops/plantops/internal/platform/database"
+	"github.com/plantops/plantops/internal/platform/outbox"
 )
 
 var (
@@ -23,12 +26,13 @@ var (
 )
 
 type Service struct {
+	db      *database.DB
 	queries *generated.Queries
 	audit   *audit.Recorder
 }
 
-func NewService(q *generated.Queries, a *audit.Recorder) *Service {
-	return &Service{queries: q, audit: a}
+func NewService(db *database.DB, q *generated.Queries, a *audit.Recorder) *Service {
+	return &Service{db: db, queries: q, audit: a}
 }
 
 type CreateWorkOrderParams struct {
@@ -247,14 +251,30 @@ func (s *Service) CompleteWorkOrder(ctx context.Context, orgID, facilityID, work
 		return nil, fmt.Errorf("%w: cannot complete work order with status %s", ErrInvalidStatusTransition, wo.Status)
 	}
 
-	updated, err := s.queries.CompleteWorkOrder(ctx, generated.CompleteWorkOrderParams{
-		ID:                pgtype.UUID{Bytes: workOrderID, Valid: true},
-		FacilityID:        pgtype.UUID{Bytes: facilityID, Valid: true},
-		CompletedAt:       pgtype.Timestamptz{Time: completedAt, Valid: true},
-		ResolutionSummary: summary,
+	var updated generated.WorkOrder
+	err = s.db.RunInTx(ctx, func(tx pgx.Tx) error {
+		qtx := s.queries.WithTx(tx)
+		res, err := qtx.CompleteWorkOrder(ctx, generated.CompleteWorkOrderParams{
+			ID:                pgtype.UUID{Bytes: workOrderID, Valid: true},
+			FacilityID:        pgtype.UUID{Bytes: facilityID, Valid: true},
+			CompletedAt:       pgtype.Timestamptz{Time: completedAt, Valid: true},
+			ResolutionSummary: summary,
+		})
+		if err != nil {
+			return fmt.Errorf("completing work order: %w", err)
+		}
+		updated = res
+
+		return outbox.Emit(ctx, qtx, orgID, facilityID, "work_order", workOrderID, "work_order.completed", map[string]any{
+			"work_order_id":      workOrderID.String(),
+			"facility_id":        facilityID.String(),
+			"completed_at":       completedAt.UTC().Format(time.RFC3339),
+			"resolution_summary": summary,
+			"completed_by":       actorID.String(),
+		})
 	})
 	if err != nil {
-		return nil, fmt.Errorf("completing work order: %w", err)
+		return nil, err
 	}
 
 	_ = s.audit.Record(ctx, orgID, &facilityID, &actorID, "COMPLETE", "work_order", workOrderID, map[string]any{

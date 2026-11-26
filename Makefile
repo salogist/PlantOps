@@ -11,6 +11,7 @@ build:
 	@mkdir -p bin
 	go build -o bin/api cmd/api/main.go
 	go build -o bin/migrate cmd/migrate/main.go
+	go build -o bin/worker cmd/worker/main.go
 
 test:
 	go test -v ./...
@@ -35,6 +36,9 @@ migrate-status:
 
 run: build
 	./bin/api
+
+run-worker: build
+	./bin/worker
 
 docker-build:
 	docker build -t plantops:latest .

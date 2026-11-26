@@ -19,6 +19,7 @@ import (
 	"github.com/plantops/plantops/internal/platform/database"
 	"github.com/plantops/plantops/internal/platform/observability"
 	"github.com/plantops/plantops/internal/platform/ratelimit"
+	"github.com/plantops/plantops/internal/worker"
 )
 
 func setupTestApp(t *testing.T) (http.Handler, *database.DB, *config.Config) {
@@ -650,5 +651,74 @@ func TestIdempotencyKeyReplay(t *testing.T) {
 	}
 	if rec1.Body.String() != rec2.Body.String() {
 		t.Errorf("replayed body mismatch: %s vs %s", rec1.Body.String(), rec2.Body.String())
+	}
+}
+
+func TestTransactionalOutboxAndWorkerDelivery(t *testing.T) {
+	router, db, _ := setupTestApp(t)
+	defer db.Close()
+
+	var mu sync.Mutex
+	var receivedType string
+	webhookSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		receivedType = r.Header.Get("X-PlantOps-Event-Type")
+		mu.Unlock()
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer webhookSrv.Close()
+
+	suffix := uuid.NewString()[:8]
+	rec := doJSON(t, router, http.MethodPost, "/api/v1/auth/register", map[string]any{
+		"email":             fmt.Sprintf("outbox_%s@plantops.local", suffix),
+		"password":          "OutboxPass123!",
+		"full_name":         "Worker Tester",
+		"organization_name": "Outbox Plant " + suffix,
+		"facility_name":     "Facility Outbox",
+		"facility_code":     "OBX-" + suffix,
+	}, "")
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("failed to register: %s", rec.Body.String())
+	}
+
+	var regRes struct {
+		Token    string `json:"token"`
+		Facility struct {
+			ID string `json:"id"`
+		} `json:"facility"`
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &regRes)
+
+	recAst := doJSON(t, router, http.MethodPost, fmt.Sprintf("/api/v1/facilities/%s/assets", regRes.Facility.ID), map[string]any{
+		"asset_code": "OBX-CNC-01",
+		"name":       "Outbox CNC",
+		"asset_type": "cnc",
+	}, regRes.Token)
+	var ast struct {
+		ID string `json:"id"`
+	}
+	_ = json.Unmarshal(recAst.Body.Bytes(), &ast)
+
+	// Reporting downtime atomically writes a downtime.reported outbox event
+	recDT := doJSON(t, router, http.MethodPost, fmt.Sprintf("/api/v1/facilities/%s/downtime-events", regRes.Facility.ID), map[string]any{
+		"asset_id":    ast.ID,
+		"category":    "electrical",
+		"description": "Servo drive fault",
+	}, regRes.Token)
+	if recDT.Code != http.StatusCreated {
+		t.Fatalf("failed to report downtime: %s", recDT.Body.String())
+	}
+
+	// Process pending outbox batch via worker
+	proc := worker.NewProcessor(generated.New(db.Pool), observability.NewDiscardLogger(), webhookSrv.URL)
+	if err := proc.ProcessBatch(context.Background()); err != nil {
+		t.Fatalf("ProcessBatch failed: %v", err)
+	}
+
+	mu.Lock()
+	gotType := receivedType
+	mu.Unlock()
+	if gotType != "downtime.reported" {
+		t.Errorf("expected webhook event type downtime.reported, got %q", gotType)
 	}
 }

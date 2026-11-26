@@ -53,8 +53,8 @@ func NewRouter(deps RouterDependencies) http.Handler {
 	orgService := organization.NewService(deps.Queries, auditRecorder)
 	facService := facility.NewService(deps.Queries, auditRecorder)
 	assetService := asset.NewService(deps.Queries, auditRecorder)
-	dtService := downtime.NewService(deps.Queries, auditRecorder)
-	woService := workorder.NewService(deps.Queries, auditRecorder)
+	dtService := downtime.NewService(deps.DB, deps.Queries, auditRecorder)
+	woService := workorder.NewService(deps.DB, deps.Queries, auditRecorder)
 	schedService := scheduling.NewService(deps.Queries, auditRecorder)
 	analyticsService := analytics.NewService(deps.Queries)
 

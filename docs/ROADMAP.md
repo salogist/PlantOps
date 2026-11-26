@@ -73,14 +73,14 @@ To keep progress auditable and production-safe:
 ### Phase 5: Asynchronous Processing & Event-Driven Resilience (`feature/05-async-outbox`)
 **Goal:** Decouple critical-path factory writes from slow external notifications and background jobs.
 
-- [ ] **ADR-0007**: Transactional Outbox pattern & background worker architecture
-- [ ] **Transactional Outbox (`outbox_events` table)**:
-  - Persist domain events (`downtime.reported`, `work_order.assigned`, `work_order.completed`) in the same DB transaction as state changes
-- [ ] **Background Worker (`cmd/worker`)**:
-  - Relay outbox events with exponential backoff + jitter, idempotent consumers, and Dead-Letter Queue (DLQ) inspection
-  - Dispatch critical downtime alerts via Webhook / Slack / Email without blocking HTTP handlers
-- [ ] **Circuit Breakers & Timeouts**:
-  - Protect external HTTP/SMTP calls with bounded timeouts and circuit breakers
+- [x] **ADR-0007**: Transactional Outbox pattern & background worker architecture
+- [x] **Transactional Outbox (`outbox_events` table)**:
+  - Persist domain events (`downtime.reported`, `downtime.resolved`, `work_order.completed`) in the same DB transaction as state changes
+- [x] **Background Worker (`cmd/worker`)**:
+  - Relay outbox events using `FOR UPDATE SKIP LOCKED` with exponential backoff + jitter, idempotent headers, and Dead-Letter Queue (`dead_letter`) handling
+  - Dispatch critical downtime alerts via Webhook HTTP sink without blocking API handlers
+- [x] **Circuit Breakers & Timeouts**:
+  - Protect external HTTP calls with bounded 5s timeouts and a thread-safe Circuit Breaker (`internal/platform/resilience/circuit_breaker.go`)
 
 ### Phase 6: Database Scalability & Defense-in-Depth (`feature/06-database-scaling`)
 **Goal:** Keep query latency flat as tenant data grows to millions of rows.

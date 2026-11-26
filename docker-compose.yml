@@ -39,6 +39,22 @@ services:
       OTEL_EXPORTER_OTLP_ENDPOINT: http://tempo:4318
       REDIS_URL: redis://redis:6379/0
 
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: plantops-worker
+    restart: unless-stopped
+    entrypoint: ["/app/worker"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ENV: development
+      DATABASE_URL: postgres://plantops:plantops_secret_password@postgres:5432/plantops_dev?sslmode=disable
+      LOG_LEVEL: debug
+      WEBHOOK_URL: ""
+
   # Optional Redis service - enabled via --profile redis or --profile scaling
   redis:
     image: redis:7-alpine
