@@ -85,15 +85,15 @@ To keep progress auditable and production-safe:
 ### Phase 6: Database Scalability & Defense-in-Depth (`feature/06-database-scaling`)
 **Goal:** Keep query latency flat as tenant data grows to millions of rows.
 
-- [ ] **ADR-0008**: PostgreSQL read/write splitting, partitioning, and Row-Level Security
-- [ ] **Read/Write Connection Splitting**:
-  - Route heavy `/analytics/*` and CSV export queries to a PostgreSQL Read Replica pool
-- [ ] **Cursor-Based (Keyset) Pagination**:
-  - Upgrade `downtime_events` and `audit_logs` from `OFFSET` to cursor pagination (`(created_at, id)`)
-- [ ] **Table Partitioning**:
-  - Range-partition `audit_logs` and historical `downtime_events` by month with retention policy
-- [ ] **PostgreSQL Row-Level Security (RLS)**:
-  - Enforce `organization_id` isolation at the database engine layer as defense-in-depth
+- [x] **ADR-0008**: PostgreSQL read/write splitting, partitioning, and Row-Level Security
+- [x] **Read/Write Connection Splitting**:
+  - Route heavy `/analytics/*` and CSV export queries to `ReadPoolOrPrimary()` (`DATABASE_READ_URL` with automatic primary fallback)
+- [x] **Cursor-Based (Keyset) Pagination**:
+  - Add keyset cursor encoding (`internal/httputil/cursor.go`), composite cursor indexes, and `sqlc` cursor queries for `downtime_events` and `audit_logs`
+- [x] **Table Partitioning**:
+  - Document online monthly range-partitioning & archival runbook (`docs/runbooks/db-partitioning.md`)
+- [x] **PostgreSQL Row-Level Security (RLS)**:
+  - Enable RLS policies on `assets`, `downtime_events`, `work_orders`, and `audit_logs` with `DB.RunInOrgTx` session context enforcement
 
 ### Phase 7: Load Testing, Chaos Drills & Kubernetes Readiness (`sre/07-load-chaos-k8s`)
 **Goal:** Verify reliability under stress and automate production deployment guardrails.

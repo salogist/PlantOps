@@ -337,6 +337,87 @@ func (q *Queries) ListDowntimeEvents(ctx context.Context, arg ListDowntimeEvents
 	return items, nil
 }
 
+const listDowntimeEventsCursor = `-- name: ListDowntimeEventsCursor :many
+SELECT d.id, d.organization_id, d.facility_id, d.asset_id, d.production_line_id, d.category, d.description, d.started_at, d.ended_at, d.status, d.reported_by_user_id, d.resolved_by_user_id, d.created_at, d.updated_at, a.asset_code, a.name as asset_name, p.name as production_line_name
+FROM downtime_events d
+LEFT JOIN assets a ON d.asset_id = a.id
+LEFT JOIN production_lines p ON d.production_line_id = p.id
+WHERE d.facility_id = $1
+  AND ($2::timestamptz IS NULL OR (d.started_at, d.id) < ($2, $3))
+ORDER BY d.started_at DESC, d.id DESC
+LIMIT $4
+`
+
+type ListDowntimeEventsCursorParams struct {
+	FacilityID pgtype.UUID        `json:"facility_id"`
+	Column2    pgtype.Timestamptz `json:"column_2"`
+	StartedAt  pgtype.Timestamptz `json:"started_at"`
+	Limit      int32              `json:"limit"`
+}
+
+type ListDowntimeEventsCursorRow struct {
+	ID                 pgtype.UUID        `json:"id"`
+	OrganizationID     pgtype.UUID        `json:"organization_id"`
+	FacilityID         pgtype.UUID        `json:"facility_id"`
+	AssetID            pgtype.UUID        `json:"asset_id"`
+	ProductionLineID   pgtype.UUID        `json:"production_line_id"`
+	Category           string             `json:"category"`
+	Description        string             `json:"description"`
+	StartedAt          pgtype.Timestamptz `json:"started_at"`
+	EndedAt            pgtype.Timestamptz `json:"ended_at"`
+	Status             string             `json:"status"`
+	ReportedByUserID   pgtype.UUID        `json:"reported_by_user_id"`
+	ResolvedByUserID   pgtype.UUID        `json:"resolved_by_user_id"`
+	CreatedAt          pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt          pgtype.Timestamptz `json:"updated_at"`
+	AssetCode          pgtype.Text        `json:"asset_code"`
+	AssetName          pgtype.Text        `json:"asset_name"`
+	ProductionLineName pgtype.Text        `json:"production_line_name"`
+}
+
+func (q *Queries) ListDowntimeEventsCursor(ctx context.Context, arg ListDowntimeEventsCursorParams) ([]ListDowntimeEventsCursorRow, error) {
+	rows, err := q.db.Query(ctx, listDowntimeEventsCursor,
+		arg.FacilityID,
+		arg.Column2,
+		arg.StartedAt,
+		arg.Limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListDowntimeEventsCursorRow
+	for rows.Next() {
+		var i ListDowntimeEventsCursorRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrganizationID,
+			&i.FacilityID,
+			&i.AssetID,
+			&i.ProductionLineID,
+			&i.Category,
+			&i.Description,
+			&i.StartedAt,
+			&i.EndedAt,
+			&i.Status,
+			&i.ReportedByUserID,
+			&i.ResolvedByUserID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.AssetCode,
+			&i.AssetName,
+			&i.ProductionLineName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const resolveDowntimeEvent = `-- name: ResolveDowntimeEvent :one
 UPDATE downtime_events
 SET status = 'resolved',

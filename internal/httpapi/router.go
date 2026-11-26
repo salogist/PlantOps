@@ -56,7 +56,11 @@ func NewRouter(deps RouterDependencies) http.Handler {
 	dtService := downtime.NewService(deps.DB, deps.Queries, auditRecorder)
 	woService := workorder.NewService(deps.DB, deps.Queries, auditRecorder)
 	schedService := scheduling.NewService(deps.Queries, auditRecorder)
-	analyticsService := analytics.NewService(deps.Queries)
+	readQueries := deps.Queries
+	if deps.DB != nil {
+		readQueries = generated.New(deps.DB.ReadPoolOrPrimary())
+	}
+	analyticsService := analytics.NewService(readQueries)
 
 	// Handlers
 	healthHandler := handlers.NewHealthHandler(deps.DB)

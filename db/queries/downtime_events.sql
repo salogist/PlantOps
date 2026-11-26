@@ -67,3 +67,13 @@ SET status = 'cancelled',
     updated_at = NOW()
 WHERE id = $1 AND facility_id = $2 AND status != 'cancelled'
 RETURNING *;
+
+-- name: ListDowntimeEventsCursor :many
+SELECT d.*, a.asset_code, a.name as asset_name, p.name as production_line_name
+FROM downtime_events d
+LEFT JOIN assets a ON d.asset_id = a.id
+LEFT JOIN production_lines p ON d.production_line_id = p.id
+WHERE d.facility_id = $1
+  AND ($2::timestamptz IS NULL OR (d.started_at, d.id) < ($2, $3))
+ORDER BY d.started_at DESC, d.id DESC
+LIMIT $4;
