@@ -13,6 +13,7 @@ import (
 type Querier interface {
 	AssignWorkOrder(ctx context.Context, arg AssignWorkOrderParams) (WorkOrder, error)
 	CancelDowntimeEvent(ctx context.Context, arg CancelDowntimeEventParams) (DowntimeEvent, error)
+	ClaimPendingOutboxEvents(ctx context.Context, limit int32) ([]OutboxEvent, error)
 	CompleteWorkOrder(ctx context.Context, arg CompleteWorkOrderParams) (WorkOrder, error)
 	CountAssets(ctx context.Context, arg CountAssetsParams) (int64, error)
 	CountDowntimeEvents(ctx context.Context, arg CountDowntimeEventsParams) (int64, error)
@@ -26,6 +27,7 @@ type Querier interface {
 	CreateMaintenanceSchedule(ctx context.Context, arg CreateMaintenanceScheduleParams) (MaintenanceSchedule, error)
 	CreateMembership(ctx context.Context, arg CreateMembershipParams) (OrganizationMembership, error)
 	CreateOrganization(ctx context.Context, arg CreateOrganizationParams) (Organization, error)
+	CreateOutboxEvent(ctx context.Context, arg CreateOutboxEventParams) (OutboxEvent, error)
 	CreateProductionLine(ctx context.Context, arg CreateProductionLineParams) (ProductionLine, error)
 	CreateSession(ctx context.Context, arg CreateSessionParams) (Session, error)
 	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
@@ -73,9 +75,12 @@ type Querier interface {
 	ListMembershipsForOrg(ctx context.Context, organizationID pgtype.UUID) ([]ListMembershipsForOrgRow, error)
 	ListMembershipsForUser(ctx context.Context, userID pgtype.UUID) ([]OrganizationMembership, error)
 	ListOrganizationsForUser(ctx context.Context, userID pgtype.UUID) ([]ListOrganizationsForUserRow, error)
+	ListOutboxEventsByOrg(ctx context.Context, arg ListOutboxEventsByOrgParams) ([]OutboxEvent, error)
 	ListProductionLinesByFacility(ctx context.Context, facilityID pgtype.UUID) ([]ProductionLine, error)
 	ListWorkOrderNotes(ctx context.Context, workOrderID pgtype.UUID) ([]ListWorkOrderNotesRow, error)
 	ListWorkOrders(ctx context.Context, arg ListWorkOrdersParams) ([]ListWorkOrdersRow, error)
+	MarkOutboxEventCompleted(ctx context.Context, id pgtype.UUID) error
+	MarkOutboxEventRetry(ctx context.Context, arg MarkOutboxEventRetryParams) error
 	ResolveDowntimeEvent(ctx context.Context, arg ResolveDowntimeEventParams) (DowntimeEvent, error)
 	RetireAsset(ctx context.Context, arg RetireAssetParams) (Asset, error)
 	UpdateAsset(ctx context.Context, arg UpdateAssetParams) (Asset, error)

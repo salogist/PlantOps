@@ -8,10 +8,13 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/plantops/plantops/db/generated"
 	"github.com/plantops/plantops/internal/platform/audit"
+	"github.com/plantops/plantops/internal/platform/database"
+	"github.com/plantops/plantops/internal/platform/outbox"
 )
 
 var (
@@ -33,12 +36,13 @@ var ValidCategories = map[string]bool{
 }
 
 type Service struct {
+	db      *database.DB
 	queries *generated.Queries
 	audit   *audit.Recorder
 }
 
-func NewService(q *generated.Queries, a *audit.Recorder) *Service {
-	return &Service{queries: q, audit: a}
+func NewService(db *database.DB, q *generated.Queries, a *audit.Recorder) *Service {
+	return &Service{db: db, queries: q, audit: a}
 }
 
 type ReportDowntimeParams struct {
@@ -82,24 +86,43 @@ func (s *Service) ReportDowntime(ctx context.Context, orgID, facilityID uuid.UUI
 		lineUUID = pgtype.UUID{Bytes: *p.ProductionLineID, Valid: true}
 	}
 
-	event, err := s.queries.CreateDowntimeEvent(ctx, generated.CreateDowntimeEventParams{
-		OrganizationID:   pgtype.UUID{Bytes: orgID, Valid: true},
-		FacilityID:       pgtype.UUID{Bytes: facilityID, Valid: true},
-		AssetID:          assetUUID,
-		ProductionLineID: lineUUID,
-		Category:         category,
-		Description:      strings.TrimSpace(p.Description),
-		StartedAt:        pgtype.Timestamptz{Time: startedAt, Valid: true},
-		EndedAt:          pgtype.Timestamptz{Valid: false},
-		Status:           "open",
-		ReportedByUserID: pgtype.UUID{Bytes: reporterID, Valid: true},
+	var event generated.DowntimeEvent
+	err := s.db.RunInTx(ctx, func(tx pgx.Tx) error {
+		qtx := s.queries.WithTx(tx)
+		created, err := qtx.CreateDowntimeEvent(ctx, generated.CreateDowntimeEventParams{
+			OrganizationID:   pgtype.UUID{Bytes: orgID, Valid: true},
+			FacilityID:       pgtype.UUID{Bytes: facilityID, Valid: true},
+			AssetID:          assetUUID,
+			ProductionLineID: lineUUID,
+			Category:         category,
+			Description:      strings.TrimSpace(p.Description),
+			StartedAt:        pgtype.Timestamptz{Time: startedAt, Valid: true},
+			EndedAt:          pgtype.Timestamptz{Valid: false},
+			Status:           "open",
+			ReportedByUserID: pgtype.UUID{Bytes: reporterID, Valid: true},
+		})
+		if err != nil {
+			var pgErr *pgconn.PgError
+			if errors.As(err, &pgErr) && pgErr.Code == "23505" { // unique_violation
+				return ErrDuplicateOpenDowntime
+			}
+			return fmt.Errorf("creating downtime event: %w", err)
+		}
+		event = created
+
+		eventID := uuid.UUID(event.ID.Bytes)
+		return outbox.Emit(ctx, qtx, orgID, facilityID, "downtime_event", eventID, "downtime.reported", map[string]any{
+			"event_id":    eventID.String(),
+			"facility_id": facilityID.String(),
+			"asset_id":    p.AssetID,
+			"category":    category,
+			"description": strings.TrimSpace(p.Description),
+			"started_at":  startedAt.UTC().Format(time.RFC3339),
+			"reported_by": reporterID.String(),
+		})
 	})
 	if err != nil {
-		var pgErr *pgconn.PgError
-		if errors.As(err, &pgErr) && pgErr.Code == "23505" { // unique_violation
-			return nil, ErrDuplicateOpenDowntime
-		}
-		return nil, fmt.Errorf("creating downtime event: %w", err)
+		return nil, err
 	}
 
 	eventID := uuid.UUID(event.ID.Bytes)
@@ -210,14 +233,30 @@ func (s *Service) ResolveDowntime(ctx context.Context, orgID, facilityID, eventI
 		return nil, ErrInvalidTimeRange
 	}
 
-	resolved, err := s.queries.ResolveDowntimeEvent(ctx, generated.ResolveDowntimeEventParams{
-		ID:               pgtype.UUID{Bytes: eventID, Valid: true},
-		FacilityID:       pgtype.UUID{Bytes: facilityID, Valid: true},
-		EndedAt:          pgtype.Timestamptz{Time: endedAt, Valid: true},
-		ResolvedByUserID: pgtype.UUID{Bytes: resolverID, Valid: true},
+	var resolved generated.DowntimeEvent
+	err = s.db.RunInTx(ctx, func(tx pgx.Tx) error {
+		qtx := s.queries.WithTx(tx)
+		res, err := qtx.ResolveDowntimeEvent(ctx, generated.ResolveDowntimeEventParams{
+			ID:               pgtype.UUID{Bytes: eventID, Valid: true},
+			FacilityID:       pgtype.UUID{Bytes: facilityID, Valid: true},
+			EndedAt:          pgtype.Timestamptz{Time: endedAt, Valid: true},
+			ResolvedByUserID: pgtype.UUID{Bytes: resolverID, Valid: true},
+		})
+		if err != nil {
+			return fmt.Errorf("resolving downtime event: %w", err)
+		}
+		resolved = res
+
+		return outbox.Emit(ctx, qtx, orgID, facilityID, "downtime_event", eventID, "downtime.resolved", map[string]any{
+			"event_id":         eventID.String(),
+			"facility_id":      facilityID.String(),
+			"ended_at":         endedAt.UTC().Format(time.RFC3339),
+			"duration_minutes": endedAt.Sub(event.StartedAt.Time).Minutes(),
+			"resolved_by":      resolverID.String(),
+		})
 	})
 	if err != nil {
-		return nil, fmt.Errorf("resolving downtime event: %w", err)
+		return nil, err
 	}
 
 	_ = s.audit.Record(ctx, orgID, &facilityID, &resolverID, "RESOLVE_DOWNTIME", "downtime_event", eventID, map[string]any{
