@@ -36,8 +36,10 @@ services:
       SESSION_COOKIE_NAME: plantops_session
       SESSION_COOKIE_SECURE: "false"
       LOG_LEVEL: debug
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://tempo:4318
+      REDIS_URL: redis://redis:6379/0
 
-  # Optional Redis service - disabled by default via profiles
+  # Optional Redis service - enabled via --profile redis or --profile scaling
   redis:
     image: redis:7-alpine
     container_name: plantops-redis
@@ -46,6 +48,69 @@ services:
       - "6379:6379"
     profiles:
       - redis
+      - scaling
+
+  # Load Balancer for stateless multi-replica API scaling
+  lb:
+    image: caddy:2-alpine
+    container_name: plantops-lb
+    restart: unless-stopped
+    ports:
+      - "8088:80"
+    volumes:
+      - ./deploy/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+    depends_on:
+      - api
+    profiles:
+      - scaling
+
+  # Observability & SRE stack (Prometheus, Tempo, Grafana)
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    container_name: plantops-prometheus
+    restart: unless-stopped
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./deploy/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./deploy/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    profiles:
+      - observability
+
+  tempo:
+    image: grafana/tempo:2.6.1
+    container_name: plantops-tempo
+    restart: unless-stopped
+    command: ["-config.file=/etc/tempo.yml"]
+    ports:
+      - "3200:3200"
+      - "4317:4317"
+      - "4318:4318"
+    volumes:
+      - ./deploy/tempo/tempo.yml:/etc/tempo.yml:ro
+    profiles:
+      - observability
+
+  grafana:
+    image: grafana/grafana:11.2.2
+    container_name: plantops-grafana
+    restart: unless-stopped
+    ports:
+      - "3001:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: plantops_grafana
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./deploy/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - prometheus
+      - tempo
+    profiles:
+      - observability
 
 volumes:
   pgdata:

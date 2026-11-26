@@ -5,6 +5,11 @@ import (
 	"time"
 )
 
+// RateLimiter defines the contract for single-node or distributed rate limiters.
+type RateLimiter interface {
+	Allow(key string) bool
+}
+
 type Limiter struct {
 	mu         sync.Mutex
 	limits     map[string]*clientBucket

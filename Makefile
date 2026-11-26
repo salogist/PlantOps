@@ -3,7 +3,7 @@ TEST_DATABASE_URL ?= postgres://plantops:plantops_secret_password@localhost:5432
 export DATABASE_URL
 export TEST_DATABASE_URL
 
-.PHONY: all build test test-race vet lint migrate-up migrate-down migrate-status run generate clean docker-build
+.PHONY: all build test test-race vet lint migrate-up migrate-down migrate-status run generate clean docker-build web-dev web-build
 
 all: build test
 
@@ -39,5 +39,11 @@ run: build
 docker-build:
 	docker build -t plantops:latest .
 
+web-dev:
+	cd web && npm run dev
+
+web-build:
+	cd web && npm run build
+
 clean:
-	rm -rf bin
+	rm -rf bin web/dist

@@ -14,9 +14,11 @@ import (
 	"github.com/plantops/plantops/db/generated"
 	"github.com/plantops/plantops/internal/config"
 	"github.com/plantops/plantops/internal/httpapi"
+	"github.com/plantops/plantops/internal/platform/cache"
 	"github.com/plantops/plantops/internal/platform/database"
 	"github.com/plantops/plantops/internal/platform/observability"
 	"github.com/plantops/plantops/internal/platform/ratelimit"
+	"github.com/redis/go-redis/v9"
 )
 
 func main() {
@@ -37,9 +39,20 @@ func main() {
 		slog.Int("port", cfg.Port),
 	)
 
-	// 3. Connect to PostgreSQL
+	// 3. Initialize OpenTelemetry tracing & connect to PostgreSQL
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+
+	shutdownTracing, err := observability.InitTracing(ctx, "plantops-api", cfg.Environment)
+	if err != nil {
+		logger.Warn("failed to initialize OpenTelemetry tracing, continuing without remote export", slog.String("error", err.Error()))
+	} else {
+		defer func() {
+			shutCtx, shutCancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer shutCancel()
+			_ = shutdownTracing(shutCtx)
+		}()
+	}
 
 	db, err := database.Connect(ctx, cfg)
 	if err != nil {
@@ -51,7 +64,34 @@ func main() {
 
 	// 4. Initialize metrics & rate limiter
 	metrics := observability.NewMetrics()
-	limiter := ratelimit.NewLimiter(cfg.RateLimitRequestsPerMin, 1*time.Minute)
+	metrics.SetDBPoolStatProvider(func() observability.DBPoolStat {
+		s := db.Pool.Stat()
+		return observability.DBPoolStat{
+			AcquiredConns: s.AcquiredConns(),
+			IdleConns:     s.IdleConns(),
+			TotalConns:    s.TotalConns(),
+			MaxConns:      s.MaxConns(),
+		}
+	})
+	var limiter ratelimit.RateLimiter = ratelimit.NewLimiter(cfg.RateLimitRequestsPerMin, 1*time.Minute)
+	var cacheStore cache.Cache = cache.NewMemoryCache()
+
+	if cfg.RedisURL != "" {
+		opts, err := redis.ParseURL(cfg.RedisURL)
+		if err != nil {
+			logger.Warn("invalid REDIS_URL, using local in-memory rate limiter & cache", slog.String("error", err.Error()))
+		} else {
+			rdb := redis.NewClient(opts)
+			defer rdb.Close()
+			if pingErr := rdb.Ping(ctx).Err(); pingErr != nil {
+				logger.Warn("redis unreachable at startup, distributed rate limiter & cache will gracefully fall back to memory", slog.String("error", pingErr.Error()))
+			} else {
+				logger.Info("connected to Redis for distributed rate limiting & caching")
+			}
+			limiter = ratelimit.NewRedisLimiter(rdb, cfg.RateLimitRequestsPerMin, 1*time.Minute, logger)
+			cacheStore = cache.NewRedisCache(rdb, logger)
+		}
+	}
 
 	// 5. Initialize SQL queries and HTTP router
 	queries := generated.New(db.Pool)
@@ -62,6 +102,7 @@ func main() {
 		Logger:      logger,
 		Metrics:     metrics,
 		RateLimiter: limiter,
+		Cache:       cacheStore,
 	})
 
 	// 6. Setup HTTP server with explicit safe timeouts

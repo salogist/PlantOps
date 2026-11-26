@@ -9,6 +9,13 @@ import (
 	"time"
 )
 
+type DBPoolStat struct {
+	AcquiredConns int32
+	IdleConns     int32
+	TotalConns    int32
+	MaxConns      int32
+}
+
 type Metrics struct {
 	mu              sync.RWMutex
 	requestsTotal   map[string]uint64
@@ -16,6 +23,7 @@ type Metrics struct {
 	durationBuckets map[string]map[float64]uint64
 	durationSum     map[string]float64
 	durationCount   map[string]uint64
+	poolStatFn      func() DBPoolStat
 }
 
 var defaultBuckets = []float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0}
@@ -27,6 +35,12 @@ func NewMetrics() *Metrics {
 		durationSum:     make(map[string]float64),
 		durationCount:   make(map[string]uint64),
 	}
+}
+
+func (m *Metrics) SetDBPoolStatProvider(fn func() DBPoolStat) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.poolStatFn = fn
 }
 
 func (m *Metrics) IncActive() {
@@ -83,13 +97,30 @@ func (m *Metrics) WritePrometheus(w io.Writer) {
 	fmt.Fprintf(w, "# HELP http_request_duration_seconds HTTP request duration in seconds\n")
 	fmt.Fprintf(w, "# TYPE http_request_duration_seconds histogram\n")
 	for key, buckets := range m.durationBuckets {
-		var cumulative uint64
 		for _, b := range defaultBuckets {
-			cumulative += buckets[b]
-			fmt.Fprintf(w, "http_request_duration_seconds_bucket{%s,le=\"%g\"} %d\n", key, b, cumulative)
+			fmt.Fprintf(w, "http_request_duration_seconds_bucket{%s,le=\"%g\"} %d\n", key, b, buckets[b])
 		}
 		fmt.Fprintf(w, "http_request_duration_seconds_bucket{%s,le=\"+Inf\"} %d\n", key, m.durationCount[key])
 		fmt.Fprintf(w, "http_request_duration_seconds_sum{%s} %g\n", key, m.durationSum[key])
 		fmt.Fprintf(w, "http_request_duration_seconds_count{%s} %d\n", key, m.durationCount[key])
+	}
+
+	if m.poolStatFn != nil {
+		stat := m.poolStatFn()
+		fmt.Fprintf(w, "\n# HELP plantops_db_pool_acquired_conns Currently acquired PostgreSQL connections\n")
+		fmt.Fprintf(w, "# TYPE plantops_db_pool_acquired_conns gauge\n")
+		fmt.Fprintf(w, "plantops_db_pool_acquired_conns %d\n", stat.AcquiredConns)
+
+		fmt.Fprintf(w, "# HELP plantops_db_pool_idle_conns Currently idle PostgreSQL connections\n")
+		fmt.Fprintf(w, "# TYPE plantops_db_pool_idle_conns gauge\n")
+		fmt.Fprintf(w, "plantops_db_pool_idle_conns %d\n", stat.IdleConns)
+
+		fmt.Fprintf(w, "# HELP plantops_db_pool_total_conns Total PostgreSQL connections in pool\n")
+		fmt.Fprintf(w, "# TYPE plantops_db_pool_total_conns gauge\n")
+		fmt.Fprintf(w, "plantops_db_pool_total_conns %d\n", stat.TotalConns)
+
+		fmt.Fprintf(w, "# HELP plantops_db_pool_max_conns Maximum configured PostgreSQL connections in pool\n")
+		fmt.Fprintf(w, "# TYPE plantops_db_pool_max_conns gauge\n")
+		fmt.Fprintf(w, "plantops_db_pool_max_conns %d\n", stat.MaxConns)
 	}
 }
