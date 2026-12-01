@@ -1,0 +1,52 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: plantops-worker
+  namespace: plantops
+  labels:
+    app: plantops-worker
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: plantops-worker
+  template:
+    metadata:
+      labels:
+        app: plantops-worker
+    spec:
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+      containers:
+        - name: worker
+          image: plantops:latest
+          command: ["/app/worker"]
+          env:
+            - name: ENV
+              value: "production"
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: plantops-secrets
+                  key: database-url
+            - name: WEBHOOK_URL
+              valueFrom:
+                secretKeyRef:
+                  name: plantops-secrets
+                  key: webhook-url
+                  optional: true
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "64Mi"
+            limits:
+              cpu: "250m"
+              memory: "256Mi"

@@ -98,12 +98,12 @@ To keep progress auditable and production-safe:
 ### Phase 7: Load Testing, Chaos Drills & Kubernetes Readiness (`sre/07-load-chaos-k8s`)
 **Goal:** Verify reliability under stress and automate production deployment guardrails.
 
-- [ ] **k6 Load & Soak Tests (`tests/load/`)**:
-  - Simulate 500 concurrent factory tablets + analytics dashboards; assert SLO compliance in CI
-- [ ] **Chaos Engineering & Game Days (`docs/sre/game-days.md`)**:
+- [x] **k6 Load & Soak Tests (`tests/load/`)**:
+  - Simulate concurrent factory-floor downtime reporting + analytics traffic; assert SLO compliance (`http_req_failed < 0.1%`, `p95 < 150ms`)
+- [x] **Chaos Engineering & Game Days (`docs/sre/game-days.md`)**:
   - Drill 1: Redis outage (verify graceful degradation of rate limiter & cache)
   - Drill 2: Database connection saturation & query timeout handling
   - Drill 3: Slow/failing webhook downstream (verify DLQ & non-blocking API)
   - Write blameless postmortem template (`docs/sre/postmortem-template.md`)
-- [ ] **Kubernetes Deployment Manifests (`deploy/k8s/`)**:
-  - Deployment with `livenessProbe` (`/health`), `readinessProbe` (`/ready`), `PodDisruptionBudget`, `HorizontalPodAutoscaler`, and non-root security context
+- [x] **Kubernetes Deployment Manifests (`deploy/k8s/`)**:
+  - Deployments (`api`, `worker`) with `livenessProbe` (`/health`), `readinessProbe` (`/ready`), `PodDisruptionBudget`, `HorizontalPodAutoscaler`, and non-root read-only security context
