@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/plantops/plantops/db/generated"
 	"github.com/plantops/plantops/internal/config"
 	"github.com/plantops/plantops/internal/httpapi"
@@ -720,5 +722,27 @@ func TestTransactionalOutboxAndWorkerDelivery(t *testing.T) {
 	mu.Unlock()
 	if gotType != "downtime.reported" {
 		t.Errorf("expected webhook event type downtime.reported, got %q", gotType)
+	}
+}
+
+func TestReadPoolFallbackAndOrgTxCursor(t *testing.T) {
+	_, db, _ := setupTestApp(t)
+	defer db.Close()
+
+	if db.ReadPoolOrPrimary() != db.Pool {
+		t.Fatalf("expected ReadPoolOrPrimary to fall back to primary Pool when DATABASE_READ_URL is unset")
+	}
+
+	orgID := uuid.New()
+	err := db.RunInOrgTx(context.Background(), orgID, func(tx pgx.Tx) error {
+		qtx := generated.New(tx)
+		_, err := qtx.ListAuditLogsCursor(context.Background(), generated.ListAuditLogsCursorParams{
+			OrganizationID: pgtype.UUID{Bytes: orgID, Valid: true},
+			Limit:          10,
+		})
+		return err
+	})
+	if err != nil {
+		t.Fatalf("RunInOrgTx + ListAuditLogsCursor failed: %v", err)
 	}
 }

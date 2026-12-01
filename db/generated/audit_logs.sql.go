@@ -127,3 +127,71 @@ func (q *Queries) ListAuditLogs(ctx context.Context, arg ListAuditLogsParams) ([
 	}
 	return items, nil
 }
+
+const listAuditLogsCursor = `-- name: ListAuditLogsCursor :many
+SELECT a.id, a.organization_id, a.facility_id, a.actor_user_id, a.action, a.entity_type, a.entity_id, a.occurred_at, a.metadata, u.email as actor_email, u.full_name as actor_name
+FROM audit_logs a
+LEFT JOIN users u ON a.actor_user_id = u.id
+WHERE a.organization_id = $1
+  AND ($2::timestamptz IS NULL OR (a.occurred_at, a.id) < ($2, $3))
+ORDER BY a.occurred_at DESC, a.id DESC
+LIMIT $4
+`
+
+type ListAuditLogsCursorParams struct {
+	OrganizationID pgtype.UUID        `json:"organization_id"`
+	Column2        pgtype.Timestamptz `json:"column_2"`
+	OccurredAt     pgtype.Timestamptz `json:"occurred_at"`
+	Limit          int32              `json:"limit"`
+}
+
+type ListAuditLogsCursorRow struct {
+	ID             pgtype.UUID        `json:"id"`
+	OrganizationID pgtype.UUID        `json:"organization_id"`
+	FacilityID     pgtype.UUID        `json:"facility_id"`
+	ActorUserID    pgtype.UUID        `json:"actor_user_id"`
+	Action         string             `json:"action"`
+	EntityType     string             `json:"entity_type"`
+	EntityID       pgtype.UUID        `json:"entity_id"`
+	OccurredAt     pgtype.Timestamptz `json:"occurred_at"`
+	Metadata       []byte             `json:"metadata"`
+	ActorEmail     pgtype.Text        `json:"actor_email"`
+	ActorName      pgtype.Text        `json:"actor_name"`
+}
+
+func (q *Queries) ListAuditLogsCursor(ctx context.Context, arg ListAuditLogsCursorParams) ([]ListAuditLogsCursorRow, error) {
+	rows, err := q.db.Query(ctx, listAuditLogsCursor,
+		arg.OrganizationID,
+		arg.Column2,
+		arg.OccurredAt,
+		arg.Limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAuditLogsCursorRow
+	for rows.Next() {
+		var i ListAuditLogsCursorRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrganizationID,
+			&i.FacilityID,
+			&i.ActorUserID,
+			&i.Action,
+			&i.EntityType,
+			&i.EntityID,
+			&i.OccurredAt,
+			&i.Metadata,
+			&i.ActorEmail,
+			&i.ActorName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
