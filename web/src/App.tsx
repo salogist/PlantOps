@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { Layout, type NavTab } from './components/Layout';
@@ -12,8 +12,28 @@ import { AnalyticsPage } from './pages/AnalyticsPage';
 import { AdminPage } from './pages/AdminPage';
 
 const AppContent: React.FC = () => {
-  const { user, loading } = useAuth();
+  const { user, loading, facilities, setActiveFacility } = useAuth();
   const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
+  const [preselectedAssetId, setPreselectedAssetId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!user || facilities.length === 0) return;
+    const params = new URLSearchParams(window.location.search);
+    const facParam = params.get('facility');
+    const assetParam = params.get('asset');
+    const actionParam = params.get('action');
+
+    if (facParam) {
+      const matched = facilities.find((f) => f.id === facParam);
+      if (matched) setActiveFacility(matched);
+    }
+    if (assetParam) {
+      setPreselectedAssetId(assetParam);
+    }
+    if (actionParam === 'report-downtime') {
+      setActiveTab('downtime');
+    }
+  }, [user, facilities, setActiveFacility]);
 
   if (loading) {
     return (
@@ -30,7 +50,7 @@ const AppContent: React.FC = () => {
   return (
     <Layout activeTab={activeTab} onSelectTab={setActiveTab}>
       {activeTab === 'dashboard' && <DashboardPage onNavigate={setActiveTab} />}
-      {activeTab === 'downtime' && <DowntimePage />}
+      {activeTab === 'downtime' && <DowntimePage initialAssetId={preselectedAssetId} />}
       {activeTab === 'workorders' && <WorkOrdersPage />}
       {activeTab === 'assets' && <AssetsPage />}
       {activeTab === 'calendar' && <CalendarPage />}

@@ -13,15 +13,17 @@ import (
 	"github.com/plantops/plantops/internal/downtime"
 	"github.com/plantops/plantops/internal/httpapi/middleware"
 	"github.com/plantops/plantops/internal/httputil"
+	"github.com/plantops/plantops/internal/platform/events"
 )
 
 type DowntimeHandler struct {
 	dtService *downtime.Service
 	queries   *generated.Queries
+	broker    *events.Broker
 }
 
-func NewDowntimeHandler(dtService *downtime.Service, q *generated.Queries) *DowntimeHandler {
-	return &DowntimeHandler{dtService: dtService, queries: q}
+func NewDowntimeHandler(dtService *downtime.Service, q *generated.Queries, broker *events.Broker) *DowntimeHandler {
+	return &DowntimeHandler{dtService: dtService, queries: q, broker: broker}
 }
 
 type ReportDowntimeReq struct {
@@ -77,6 +79,11 @@ func (h *DowntimeHandler) Report(w http.ResponseWriter, r *http.Request) {
 		httputil.WriteProblem(w, r, http.StatusBadRequest, httputil.CodeValidationError, err.Error())
 		return
 	}
+
+	h.broker.Publish(facID.String(), events.Event{
+		Type:     "downtime.reported",
+		EntityID: uuid.UUID(event.ID.Bytes).String(),
+	})
 
 	httputil.WriteJSON(w, http.StatusCreated, map[string]any{
 		"id":         uuid.UUID(event.ID.Bytes).String(),
@@ -309,6 +316,11 @@ func (h *DowntimeHandler) Resolve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	h.broker.Publish(facID.String(), events.Event{
+		Type:     "downtime.resolved",
+		EntityID: uuid.UUID(resolved.ID.Bytes).String(),
+	})
+
 	httputil.WriteJSON(w, http.StatusOK, map[string]any{
 		"id":       uuid.UUID(resolved.ID.Bytes).String(),
 		"status":   resolved.Status,
@@ -341,6 +353,11 @@ func (h *DowntimeHandler) Cancel(w http.ResponseWriter, r *http.Request) {
 		httputil.WriteProblem(w, r, http.StatusBadRequest, httputil.CodeValidationError, err.Error())
 		return
 	}
+
+	h.broker.Publish(facID.String(), events.Event{
+		Type:     "downtime.cancelled",
+		EntityID: uuid.UUID(cancelled.ID.Bytes).String(),
+	})
 
 	httputil.WriteJSON(w, http.StatusOK, map[string]any{
 		"id":     uuid.UUID(cancelled.ID.Bytes).String(),

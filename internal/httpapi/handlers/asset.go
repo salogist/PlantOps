@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"time"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/plantops/plantops/internal/auth"
 	"github.com/plantops/plantops/internal/httpapi/middleware"
 	"github.com/plantops/plantops/internal/httputil"
+	qrcode "github.com/skip2/go-qrcode"
 )
 
 type AssetHandler struct {
@@ -228,4 +230,46 @@ func (h *AssetHandler) Retire(w http.ResponseWriter, r *http.Request) {
 		"id":     uuid.UUID(retired.ID.Bytes).String(),
 		"status": retired.Status,
 	})
+}
+
+// QRCode generates a 256x256 PNG QR code deep-linking directly to downtime reporting for this asset.
+func (h *AssetHandler) QRCode(w http.ResponseWriter, r *http.Request) {
+	facID, err := uuid.Parse(chi.URLParam(r, "facilityID"))
+	if err != nil {
+		httputil.WriteProblem(w, r, http.StatusBadRequest, httputil.CodeBadRequest, "Invalid facility ID")
+		return
+	}
+	assetID, err := uuid.Parse(chi.URLParam(r, "assetID"))
+	if err != nil {
+		httputil.WriteProblem(w, r, http.StatusBadRequest, httputil.CodeBadRequest, "Invalid asset ID")
+		return
+	}
+
+	authUser := middleware.GetAuthUser(r.Context())
+	if _, _, err := middleware.AuthorizeFacilityAccess(r.Context(), h.queries, authUser, facID); err != nil {
+		httputil.WriteProblem(w, r, http.StatusForbidden, httputil.CodeForbidden, "Access to facility denied")
+		return
+	}
+
+	if _, err := h.assetService.GetAsset(r.Context(), facID, assetID); err != nil {
+		httputil.WriteProblem(w, r, http.StatusNotFound, httputil.CodeNotFound, "Asset not found")
+		return
+	}
+
+	baseURL := r.URL.Query().Get("base_url")
+	if baseURL == "" {
+		baseURL = "http://localhost:5173"
+	}
+	target := fmt.Sprintf("%s/?facility=%s&asset=%s&action=report-downtime", baseURL, facID.String(), assetID.String())
+
+	pngBytes, err := qrcode.Encode(target, qrcode.Medium, 256)
+	if err != nil {
+		httputil.WriteProblem(w, r, http.StatusInternalServerError, httputil.CodeInternalServerError, "Failed to generate QR code")
+		return
+	}
+
+	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("Cache-Control", "public, max-age=3600")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(pngBytes)
 }

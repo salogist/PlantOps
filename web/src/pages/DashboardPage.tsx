@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -8,8 +8,9 @@ import {
   Wrench,
   ArrowRight,
   Loader2,
+  Radio,
 } from 'lucide-react';
-import { api } from '../api/client';
+import { api, getStoredToken } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import type { Asset, DowntimeEvent, DowntimeSummary, WorkOrder } from '../types/api';
 import type { NavTab } from '../components/Layout';
@@ -25,30 +26,66 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
   const [assets, setAssets] = useState<Asset[]>([]);
   const [openDowntimes, setOpenDowntimes] = useState<DowntimeEvent[]>([]);
   const [workOrders, setWorkOrders] = useState<WorkOrder[]>([]);
+  const [liveConnected, setLiveConnected] = useState(false);
 
-  useEffect(() => {
+  const loadDashboard = useCallback(async () => {
     if (!activeFacility) return;
-    let cancelled = false;
-    setLoading(true);
-
-    Promise.all([
+    const [sum, ast, dt, wo] = await Promise.all([
       api.analytics.downtimeSummary(activeFacility.id).catch(() => null),
       api.assets.list(activeFacility.id).catch(() => ({ items: [] })),
       api.downtime.list(activeFacility.id, 'open').catch(() => ({ items: [] })),
       api.workOrders.list(activeFacility.id).catch(() => ({ items: [] })),
-    ]).then(([sum, ast, dt, wo]) => {
-      if (cancelled) return;
-      setSummary(sum);
-      setAssets(ast.items || []);
-      setOpenDowntimes(dt.items || []);
-      setWorkOrders(wo.items || []);
-      setLoading(false);
-    });
+    ]);
+    setSummary(sum);
+    setAssets(ast.items || []);
+    setOpenDowntimes(dt.items || []);
+    setWorkOrders(wo.items || []);
+    setLoading(false);
+  }, [activeFacility]);
+
+  useEffect(() => {
+    if (!activeFacility) return;
+    setLoading(true);
+    loadDashboard();
+
+    const controller = new AbortController();
+    const token = getStoredToken();
+
+    (async () => {
+      try {
+        const res = await fetch(`/api/v1/facilities/${activeFacility.id}/events/stream`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          credentials: 'include',
+          signal: controller.signal,
+        });
+        if (!res.ok || !res.body) return;
+        setLiveConnected(true);
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const blocks = buffer.split('\n\n');
+          buffer = blocks.pop() || '';
+          for (const blk of blocks) {
+            if (blk.includes('event: downtime.')) {
+              loadDashboard();
+            }
+          }
+        }
+      } catch {
+        // Ignore abort / disconnect
+      } finally {
+        setLiveConnected(false);
+      }
+    })();
 
     return () => {
-      cancelled = true;
+      controller.abort();
     };
-  }, [activeFacility]);
+  }, [activeFacility, loadDashboard]);
 
   if (!activeFacility) {
     return (
@@ -76,7 +113,14 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-bold text-slate-900">{activeFacility.name}</h2>
+          <div className="flex items-center gap-3">
+            <h2 className="text-2xl font-bold text-slate-900">{activeFacility.name}</h2>
+            {liveConnected && (
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
+                <Radio className="w-3.5 h-3.5 animate-pulse" /> Live Feed
+              </span>
+            )}
+          </div>
           <p className="text-sm text-slate-500">
             Code: <span className="font-mono font-medium">{activeFacility.code}</span> • Time Zone:{' '}
             {activeFacility.time_zone}
