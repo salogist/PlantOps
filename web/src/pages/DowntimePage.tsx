@@ -15,7 +15,9 @@ const CATEGORIES: { id: DowntimeCategory; label: string }[] = [
   { id: 'other', label: 'Other' },
 ];
 
-export const DowntimePage: React.FC = () => {
+export const DowntimePage: React.FC<{ initialAssetId?: string | null }> = ({
+  initialAssetId,
+}) => {
   const { activeFacility } = useAuth();
   const [assets, setAssets] = useState<Asset[]>([]);
   const [events, setEvents] = useState<DowntimeEvent[]>([]);
@@ -41,13 +43,15 @@ export const DowntimePage: React.FC = () => {
       const activeAssets = (astRes.items || []).filter((a) => a.status !== 'retired');
       setAssets(activeAssets);
       setEvents(dtRes.items || []);
-      if (activeAssets.length > 0 && !assetId) {
+      if (initialAssetId && activeAssets.some((a) => a.id === initialAssetId)) {
+        setAssetId(initialAssetId);
+      } else if (activeAssets.length > 0 && !assetId) {
         setAssetId(activeAssets[0].id);
       }
     } finally {
       setLoading(false);
     }
-  }, [activeFacility, filter, assetId]);
+  }, [activeFacility, filter, assetId, initialAssetId]);
 
   useEffect(() => {
     loadData();

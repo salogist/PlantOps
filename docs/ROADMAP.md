@@ -117,3 +117,13 @@ To keep progress auditable and production-safe:
   - Add `GET /api/v1/organizations/{orgID}/outbox-events` for admins/owners
 - [x] **Admin, Audit & Outbox UI (`web/src/pages/AdminPage.tsx`)**:
   - Team & RBAC member management, immutable Audit Trail table, and Outbox / Dead-Letter Queue monitor
+
+### Phase 9: Smart Factory Floor — Live SSE & Asset QR Codes (`feature/09-live-floor-qr`)
+**Goal:** Deliver real-time floor visibility via Server-Sent Events and instant mobile downtime reporting via machine QR stickers.
+
+- [x] **Live SSE Event Broker (`internal/platform/events/broker.go`)**:
+  - Facility-scoped pub/sub broadcasting `downtime.reported`, `downtime.resolved`, and `downtime.cancelled` over `GET /api/v1/facilities/{facilityID}/events/stream`
+- [x] **Asset QR Code Endpoint**:
+  - `GET /api/v1/facilities/{facilityID}/assets/{assetID}/qr` returning printable 256x256 PNG QR codes deep-linking to machine downtime reporting
+- [x] **Frontend Live Feed & QR Sticker Modal**:
+  - Auto-refreshing `Live Feed` indicator on `DashboardPage`, printable QR Sticker Modal in `AssetsPage`, and URL deep-link pre-selection in `DowntimePage`

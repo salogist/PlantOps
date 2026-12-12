@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Archive, Cpu, Layers, Loader2, Plus, X } from 'lucide-react';
-import { api, ApiError } from '../api/client';
+import { Archive, Cpu, Layers, Loader2, Plus, Printer, QrCode, X } from 'lucide-react';
+import { api, ApiError, getStoredToken } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import type { Asset, ProductionLine } from '../types/api';
 
@@ -26,6 +26,10 @@ export const AssetsPage: React.FC = () => {
   const [lineId, setLineId] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  // QR Modal
+  const [qrAsset, setQrAsset] = useState<Asset | null>(null);
+  const [qrImageUrl, setQrImageUrl] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
     if (!activeFacility) return;
@@ -105,6 +109,32 @@ export const AssetsPage: React.FC = () => {
     } catch (err) {
       alert(err instanceof Error ? err.message : 'Failed to retire asset');
     }
+  };
+
+  const handleOpenQR = async (asset: Asset) => {
+    if (!activeFacility) return;
+    setQrAsset(asset);
+    setQrImageUrl(null);
+    const token = getStoredToken();
+    const res = await fetch(
+      `/api/v1/facilities/${activeFacility.id}/assets/${asset.id}/qr?base_url=${encodeURIComponent(
+        window.location.origin
+      )}`,
+      {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        credentials: 'include',
+      }
+    );
+    if (res.ok) {
+      const blob = await res.blob();
+      setQrImageUrl(URL.createObjectURL(blob));
+    }
+  };
+
+  const closeQRModal = () => {
+    if (qrImageUrl) URL.revokeObjectURL(qrImageUrl);
+    setQrAsset(null);
+    setQrImageUrl(null);
   };
 
   if (!activeFacility) return null;
@@ -211,7 +241,13 @@ export const AssetsPage: React.FC = () => {
                           {ast.status}
                         </span>
                       </td>
-                      <td className="py-3 px-4 text-right">
+                      <td className="py-3 px-4 text-right space-x-3">
+                        <button
+                          onClick={() => handleOpenQR(ast)}
+                          className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600 hover:text-slate-900"
+                        >
+                          <QrCode className="w-3.5 h-3.5" /> QR
+                        </button>
                         {ast.status !== 'retired' && (
                           <button
                             onClick={() => handleRetire(ast)}
@@ -392,6 +428,48 @@ export const AssetsPage: React.FC = () => {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Asset QR Sticker Modal */}
+      {qrAsset && (
+        <div className="fixed inset-0 bg-slate-900/60 flex items-center justify-center p-4 z-50">
+          <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm overflow-hidden text-center">
+            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+              <h3 className="font-bold text-slate-900 flex items-center gap-2">
+                <QrCode className="w-4 h-4 text-amber-500" /> Machine QR Sticker
+              </h3>
+              <button onClick={closeQRModal} className="text-slate-400 hover:text-slate-600">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-6 space-y-4">
+              <div className="border-2 border-dashed border-slate-300 rounded-xl p-4 inline-block bg-white">
+                {qrImageUrl ? (
+                  <img src={qrImageUrl} alt={qrAsset.asset_code} className="w-48 h-48 mx-auto" />
+                ) : (
+                  <div className="w-48 h-48 flex items-center justify-center">
+                    <Loader2 className="w-6 h-6 animate-spin text-amber-500" />
+                  </div>
+                )}
+                <p className="font-mono font-bold text-base text-slate-900 mt-2">
+                  {qrAsset.asset_code}
+                </p>
+                <p className="text-xs text-slate-500">{qrAsset.name}</p>
+              </div>
+              <p className="text-xs text-slate-500">
+                Scan to report downtime directly for this machine.
+              </p>
+              <div className="flex justify-center gap-2">
+                <button
+                  onClick={() => window.print()}
+                  className="inline-flex items-center gap-1.5 bg-slate-900 text-white px-4 py-2 rounded-lg text-xs font-semibold"
+                >
+                  <Printer className="w-4 h-4" /> Print Sticker
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}

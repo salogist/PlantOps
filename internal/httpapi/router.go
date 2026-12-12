@@ -20,6 +20,7 @@ import (
 	"github.com/plantops/plantops/internal/platform/audit"
 	"github.com/plantops/plantops/internal/platform/cache"
 	"github.com/plantops/plantops/internal/platform/database"
+	"github.com/plantops/plantops/internal/platform/events"
 	"github.com/plantops/plantops/internal/platform/observability"
 	"github.com/plantops/plantops/internal/platform/ratelimit"
 	"github.com/plantops/plantops/internal/scheduling"
@@ -62,16 +63,19 @@ func NewRouter(deps RouterDependencies) http.Handler {
 	}
 	analyticsService := analytics.NewService(readQueries)
 
+	eventBroker := events.NewBroker()
+
 	// Handlers
 	healthHandler := handlers.NewHealthHandler(deps.DB)
 	authHandler := handlers.NewAuthHandler(authService, deps.Config)
 	orgHandler := handlers.NewOrganizationHandler(orgService, deps.Queries)
 	facHandler := handlers.NewFacilityHandler(facService, deps.Queries)
 	assetHandler := handlers.NewAssetHandler(assetService, deps.Queries)
-	dtHandler := handlers.NewDowntimeHandler(dtService, deps.Queries)
+	dtHandler := handlers.NewDowntimeHandler(dtService, deps.Queries, eventBroker)
 	woHandler := handlers.NewWorkOrderHandler(woService, deps.Queries)
 	schedHandler := handlers.NewSchedulingHandler(schedService, deps.Queries)
 	analyticsHandler := handlers.NewAnalyticsHandler(analyticsService, deps.Queries)
+	eventsHandler := handlers.NewEventsHandler(eventBroker, deps.Queries)
 	docsHandler := handlers.NewDocsHandler()
 
 	// Auth Middleware
@@ -128,7 +132,11 @@ func NewRouter(deps RouterDependencies) http.Handler {
 			auth.Get("/facilities/{facilityID}/assets", assetHandler.List)
 			auth.Post("/facilities/{facilityID}/assets", assetHandler.Create)
 			auth.Get("/facilities/{facilityID}/assets/{assetID}", assetHandler.Get)
+			auth.Get("/facilities/{facilityID}/assets/{assetID}/qr", assetHandler.QRCode)
 			auth.Post("/facilities/{facilityID}/assets/{assetID}/retire", assetHandler.Retire)
+
+			// Live Events (SSE)
+			auth.Get("/facilities/{facilityID}/events/stream", eventsHandler.Stream)
 
 			// Downtime Events
 			idem := deps.Cache
