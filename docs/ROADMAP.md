@@ -127,3 +127,13 @@ To keep progress auditable and production-safe:
   - `GET /api/v1/facilities/{facilityID}/assets/{assetID}/qr` returning printable 256x256 PNG QR codes deep-linking to machine downtime reporting
 - [x] **Frontend Live Feed & QR Sticker Modal**:
   - Auto-refreshing `Live Feed` indicator on `DashboardPage`, printable QR Sticker Modal in `AssetsPage`, and URL deep-link pre-selection in `DowntimePage`
+
+### Phase 10: Production CI/CD, Security Scanning & Release Automation (`ci/10-security-and-release`)
+**Goal:** Enforce end-to-end build, vulnerability, and container security gates on every PR and automate tagged releases.
+
+- [x] **Multi-Job CI Pipeline (`.github/workflows/ci.yml`)**:
+  - Add `frontend` job (`npm ci` + `tsc --noEmit` + `vite build`) and build `api`, `migrate`, `worker`, `seed` binaries
+- [x] **Supply-Chain & Vulnerability Scanning**:
+  - Add `govulncheck ./...` and Trivy container image scanning (`CRITICAL,HIGH` gate) in CI
+- [x] **Automated GHCR Release Pipeline (`.github/workflows/release.yml`)**:
+  - Publish tagged container images to `ghcr.io` and generate GitHub Releases on `v*.*.*` tags; document in `docs/security/supply-chain.md`
