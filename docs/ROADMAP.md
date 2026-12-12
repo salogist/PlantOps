@@ -107,3 +107,13 @@ To keep progress auditable and production-safe:
   - Write blameless postmortem template (`docs/sre/postmortem-template.md`)
 - [x] **Kubernetes Deployment Manifests (`deploy/k8s/`)**:
   - Deployments (`api`, `worker`) with `livenessProbe` (`/health`), `readinessProbe` (`/ready`), `PodDisruptionBudget`, `HorizontalPodAutoscaler`, and non-root read-only security context
+
+### Phase 8: Realistic Demo Seeding & Admin / SRE UI (`feature/08-seed-and-admin-ui`)
+**Goal:** Provide instant realistic factory data and full visibility into RBAC, audit trails, and outbox/DLQ state from the web UI.
+
+- [x] **Database Seed CLI (`cmd/seed/main.go`, `make seed`)**:
+  - Idempotently seed multi-facility industrial organization, production lines, assets, shifts, energy windows, historical downtimes, and active work orders
+- [x] **Outbox Inspection Endpoint**:
+  - Add `GET /api/v1/organizations/{orgID}/outbox-events` for admins/owners
+- [x] **Admin, Audit & Outbox UI (`web/src/pages/AdminPage.tsx`)**:
+  - Team & RBAC member management, immutable Audit Trail table, and Outbox / Dead-Letter Queue monitor

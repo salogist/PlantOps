@@ -208,6 +208,16 @@ export const AuthPage: React.FC = () => {
             {loading && <Loader2 className="w-4 h-4 animate-spin" />}
             {mode === 'login' ? 'Sign In' : 'Create Organization & Sign In'}
           </button>
+
+          {mode === 'login' && (
+            <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 text-xs text-slate-600">
+              <p className="font-semibold text-slate-700 mb-1">Demo Seed Account (`make seed`):</p>
+              <p>
+                Email: <span className="font-mono">owner@plantops.local</span> • Password:{' '}
+                <span className="font-mono">PlantOps123!</span>
+              </p>
+            </div>
+          )}
         </form>
       </div>
     </div>
