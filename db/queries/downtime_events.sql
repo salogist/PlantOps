@@ -34,8 +34,8 @@ LEFT JOIN users u ON d.reported_by_user_id = u.id
 WHERE d.facility_id = $1
   AND ($2::uuid IS NULL OR d.asset_id = $2)
   AND ($3::uuid IS NULL OR d.production_line_id = $3)
-  AND ($4::varchar IS NULL OR d.status = $4)
-  AND ($5::varchar IS NULL OR d.category = $5)
+  AND ($4::varchar IS NULL OR $4 = '' OR d.status = $4)
+  AND ($5::varchar IS NULL OR $5 = '' OR d.category = $5)
   AND ($6::timestamptz IS NULL OR d.started_at >= $6)
   AND ($7::timestamptz IS NULL OR d.started_at <= $7)
 ORDER BY d.started_at DESC, d.id DESC
@@ -46,8 +46,8 @@ SELECT COUNT(*) FROM downtime_events d
 WHERE d.facility_id = $1
   AND ($2::uuid IS NULL OR d.asset_id = $2)
   AND ($3::uuid IS NULL OR d.production_line_id = $3)
-  AND ($4::varchar IS NULL OR d.status = $4)
-  AND ($5::varchar IS NULL OR d.category = $5)
+  AND ($4::varchar IS NULL OR $4 = '' OR d.status = $4)
+  AND ($5::varchar IS NULL OR $5 = '' OR d.category = $5)
   AND ($6::timestamptz IS NULL OR d.started_at >= $6)
   AND ($7::timestamptz IS NULL OR d.started_at <= $7);
 

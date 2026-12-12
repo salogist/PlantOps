@@ -22,9 +22,9 @@ FROM assets a
 LEFT JOIN production_lines p ON a.production_line_id = p.id
 WHERE a.facility_id = $1
   AND ($2::uuid IS NULL OR a.production_line_id = $2)
-  AND ($3::varchar IS NULL OR a.status = $3)
-  AND ($4::varchar IS NULL OR a.asset_type = $4)
-  AND ($5::varchar IS NULL OR a.name ILIKE '%' || $5 || '%' OR a.asset_code ILIKE '%' || $5 || '%')
+  AND ($3::varchar IS NULL OR $3 = '' OR a.status = $3)
+  AND ($4::varchar IS NULL OR $4 = '' OR a.asset_type = $4)
+  AND ($5::varchar IS NULL OR $5 = '' OR a.name ILIKE '%' || $5 || '%' OR a.asset_code ILIKE '%' || $5 || '%')
 ORDER BY a.asset_code ASC
 LIMIT $6 OFFSET $7;
 
@@ -32,9 +32,9 @@ LIMIT $6 OFFSET $7;
 SELECT COUNT(*) FROM assets a
 WHERE a.facility_id = $1
   AND ($2::uuid IS NULL OR a.production_line_id = $2)
-  AND ($3::varchar IS NULL OR a.status = $3)
-  AND ($4::varchar IS NULL OR a.asset_type = $4)
-  AND ($5::varchar IS NULL OR a.name ILIKE '%' || $5 || '%' OR a.asset_code ILIKE '%' || $5 || '%');
+  AND ($3::varchar IS NULL OR $3 = '' OR a.status = $3)
+  AND ($4::varchar IS NULL OR $4 = '' OR a.asset_type = $4)
+  AND ($5::varchar IS NULL OR $5 = '' OR a.name ILIKE '%' || $5 || '%' OR a.asset_code ILIKE '%' || $5 || '%');
 
 -- name: UpdateAsset :one
 UPDATE assets
