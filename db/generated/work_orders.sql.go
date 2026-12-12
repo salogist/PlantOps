@@ -101,8 +101,8 @@ const countWorkOrders = `-- name: CountWorkOrders :one
 SELECT COUNT(*) FROM work_orders w
 WHERE w.facility_id = $1
   AND ($2::uuid IS NULL OR w.asset_id = $2)
-  AND ($3::varchar IS NULL OR w.status = $3)
-  AND ($4::varchar IS NULL OR w.priority = $4)
+  AND ($3::varchar IS NULL OR $3 = '' OR w.status = $3)
+  AND ($4::varchar IS NULL OR $4 = '' OR w.priority = $4)
   AND ($5::uuid IS NULL OR w.assigned_to_user_id = $5)
 `
 
@@ -384,8 +384,8 @@ LEFT JOIN users u_assigned ON w.assigned_to_user_id = u_assigned.id
 LEFT JOIN users u_created ON w.created_by_user_id = u_created.id
 WHERE w.facility_id = $1
   AND ($2::uuid IS NULL OR w.asset_id = $2)
-  AND ($3::varchar IS NULL OR w.status = $3)
-  AND ($4::varchar IS NULL OR w.priority = $4)
+  AND ($3::varchar IS NULL OR $3 = '' OR w.status = $3)
+  AND ($4::varchar IS NULL OR $4 = '' OR w.priority = $4)
   AND ($5::uuid IS NULL OR w.assigned_to_user_id = $5)
 ORDER BY w.created_at DESC, w.id DESC
 LIMIT $6 OFFSET $7

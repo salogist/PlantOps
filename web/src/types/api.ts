@@ -167,3 +167,39 @@ export interface WorkOrderMetrics {
   completed_count: number;
   avg_completion_minutes: number;
 }
+
+export interface OrganizationMember {
+  id: string;
+  user_id: string;
+  email: string;
+  full_name: string;
+  role: Membership['role'];
+  status: string;
+  created_at: string;
+}
+
+export interface AuditLogEntry {
+  id: string;
+  actor_email: string;
+  actor_name: string;
+  action: string;
+  entity_type: string;
+  entity_id: string;
+  occurred_at: string;
+  metadata: Record<string, unknown>;
+}
+
+export interface OutboxEventEntry {
+  id: string;
+  facility_id: string;
+  aggregate_type: string;
+  aggregate_id: string;
+  event_type: string;
+  status: 'pending' | 'processing' | 'completed' | 'dead_letter';
+  attempts: number;
+  max_attempts: number;
+  last_error: string;
+  next_attempt_at: string;
+  created_at: string;
+  processed_at: string | null;
+}

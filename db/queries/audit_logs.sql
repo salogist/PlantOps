@@ -11,7 +11,7 @@ FROM audit_logs a
 LEFT JOIN users u ON a.actor_user_id = u.id
 WHERE a.organization_id = $1
   AND ($2::uuid IS NULL OR a.facility_id = $2)
-  AND ($3::varchar IS NULL OR a.entity_type = $3)
+  AND ($3::varchar IS NULL OR $3 = '' OR a.entity_type = $3)
   AND ($4::uuid IS NULL OR a.entity_id = $4)
 ORDER BY a.occurred_at DESC, a.id DESC
 LIMIT $5 OFFSET $6;

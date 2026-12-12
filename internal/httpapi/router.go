@@ -115,6 +115,7 @@ func NewRouter(deps RouterDependencies) http.Handler {
 			auth.Post("/organizations/{orgID}/members", orgHandler.AddMember)
 			auth.Patch("/organizations/{orgID}/members/{userID}", orgHandler.UpdateMember)
 			auth.Get("/organizations/{orgID}/audit-logs", orgHandler.ListAuditLogs)
+			auth.Get("/organizations/{orgID}/outbox-events", orgHandler.ListOutboxEvents)
 
 			// Facilities
 			auth.Get("/organizations/{orgID}/facilities", facHandler.List)

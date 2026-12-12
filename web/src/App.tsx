@@ -9,6 +9,7 @@ import { WorkOrdersPage } from './pages/WorkOrdersPage';
 import { AssetsPage } from './pages/AssetsPage';
 import { CalendarPage } from './pages/CalendarPage';
 import { AnalyticsPage } from './pages/AnalyticsPage';
+import { AdminPage } from './pages/AdminPage';
 
 const AppContent: React.FC = () => {
   const { user, loading } = useAuth();
@@ -34,6 +35,7 @@ const AppContent: React.FC = () => {
       {activeTab === 'assets' && <AssetsPage />}
       {activeTab === 'calendar' && <CalendarPage />}
       {activeTab === 'analytics' && <AnalyticsPage />}
+      {activeTab === 'admin' && <AdminPage />}
     </Layout>
   );
 };

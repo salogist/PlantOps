@@ -1,5 +1,6 @@
 import type {
   Asset,
+  AuditLogEntry,
   CategoryBreakdown,
   DowntimeEvent,
   DowntimeSummary,
@@ -8,6 +9,8 @@ import type {
   FacilityShift,
   MeResponse,
   Organization,
+  OrganizationMember,
+  OutboxEventEntry,
   PaginatedResponse,
   ProblemDetails,
   ProductionLine,
@@ -119,6 +122,19 @@ export const api = {
 
   organizations: {
     list: async () => (await request<Organization[] | null>('/organizations?limit=100')) || [],
+    listMembers: async (orgId: string) =>
+      (await request<OrganizationMember[] | null>(`/organizations/${orgId}/members`)) || [],
+    addMember: (orgId: string, body: { email: string; full_name: string; role: string }) =>
+      request<OrganizationMember>(`/organizations/${orgId}/members`, {
+        method: 'POST',
+        body: JSON.stringify(body),
+      }),
+    listAuditLogs: async (orgId: string) =>
+      (await request<AuditLogEntry[] | null>(`/organizations/${orgId}/audit-logs?limit=50`)) || [],
+    listOutboxEvents: async (orgId: string) =>
+      (await request<OutboxEventEntry[] | null>(
+        `/organizations/${orgId}/outbox-events?limit=50`
+      )) || [],
   },
 
   facilities: {

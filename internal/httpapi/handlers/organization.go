@@ -284,3 +284,54 @@ func (h *OrganizationHandler) ListAuditLogs(w http.ResponseWriter, r *http.Reque
 
 	httputil.WriteJSON(w, http.StatusOK, res)
 }
+
+func (h *OrganizationHandler) ListOutboxEvents(w http.ResponseWriter, r *http.Request) {
+	orgID, err := uuid.Parse(chi.URLParam(r, "orgID"))
+	if err != nil {
+		httputil.WriteProblem(w, r, http.StatusBadRequest, httputil.CodeBadRequest, "Invalid organization ID")
+		return
+	}
+
+	authUser := middleware.GetAuthUser(r.Context())
+	membership := middleware.GetMembershipForOrg(authUser, orgID)
+	if membership == nil || (!auth.Role(membership.Role).CanManageOrganization() && !auth.Role(membership.Role).CanManageFacilities()) {
+		httputil.WriteProblem(w, r, http.StatusForbidden, httputil.CodeForbidden, "Only administrators and owners can inspect outbox events")
+		return
+	}
+
+	limit, offset := httputil.ParsePagination(r, 50, 100)
+	events, err := h.queries.ListOutboxEventsByOrg(r.Context(), generated.ListOutboxEventsByOrgParams{
+		OrganizationID: pgtype.UUID{Bytes: orgID, Valid: true},
+		Limit:          int32(limit),
+		Offset:         int32(offset),
+	})
+	if err != nil {
+		httputil.WriteProblem(w, r, http.StatusInternalServerError, httputil.CodeInternalServerError, "Error retrieving outbox events")
+		return
+	}
+
+	var res []map[string]any
+	for _, ev := range events {
+		var processedAt *string
+		if ev.ProcessedAt.Valid {
+			s := ev.ProcessedAt.Time.UTC().Format("2006-01-02T15:04:05Z07:00")
+			processedAt = &s
+		}
+		res = append(res, map[string]any{
+			"id":              uuid.UUID(ev.ID.Bytes).String(),
+			"facility_id":     uuid.UUID(ev.FacilityID.Bytes).String(),
+			"aggregate_type":  ev.AggregateType,
+			"aggregate_id":    uuid.UUID(ev.AggregateID.Bytes).String(),
+			"event_type":      ev.EventType,
+			"status":          ev.Status,
+			"attempts":        ev.Attempts,
+			"max_attempts":    ev.MaxAttempts,
+			"last_error":      ev.LastError,
+			"next_attempt_at": ev.NextAttemptAt.Time,
+			"created_at":      ev.CreatedAt.Time,
+			"processed_at":    processedAt,
+		})
+	}
+
+	httputil.WriteJSON(w, http.StatusOK, res)
+}

@@ -6,12 +6,13 @@ import {
   Calendar,
   Factory,
   LogOut,
+  Shield,
   Wrench,
   Cpu,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
-export type NavTab = 'dashboard' | 'downtime' | 'workorders' | 'assets' | 'calendar' | 'analytics';
+export type NavTab = 'dashboard' | 'downtime' | 'workorders' | 'assets' | 'calendar' | 'analytics' | 'admin';
 
 interface LayoutProps {
   activeTab: NavTab;
@@ -26,6 +27,7 @@ const navItems: { id: NavTab; label: string; icon: React.ComponentType<{ classNa
   { id: 'assets', label: 'Assets & Lines', icon: Cpu },
   { id: 'calendar', label: 'Shifts & Energy', icon: Calendar },
   { id: 'analytics', label: 'Analytics', icon: BarChart3 },
+  { id: 'admin', label: 'Admin & Audit', icon: Shield },
 ];
 
 export const Layout: React.FC<LayoutProps> = ({ activeTab, onSelectTab, children }) => {

@@ -40,6 +40,9 @@ run: build
 run-worker: build
 	./bin/worker
 
+seed:
+	go run cmd/seed/main.go
+
 docker-build:
 	docker build -t plantops:latest .
 
