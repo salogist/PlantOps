@@ -104,14 +104,7 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *AuthHandler) Logout(w http.ResponseWriter, r *http.Request) {
-	var token string
-	if authHeader := r.Header.Get("Authorization"); len(authHeader) > 7 && authHeader[:7] == "Bearer " {
-		token = authHeader[7:]
-	} else if cookie, err := r.Cookie(h.cfg.SessionCookieName); err == nil && cookie != nil {
-		token = cookie.Value
-	}
-
-	if token != "" {
+	if token := middleware.ExtractToken(r, h.cfg.SessionCookieName); token != "" {
 		_ = h.authService.Logout(r.Context(), token)
 	}
 
