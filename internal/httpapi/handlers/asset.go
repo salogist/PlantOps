@@ -66,7 +66,7 @@ func (h *AssetHandler) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var res []map[string]any
+	res := make([]map[string]any, 0, len(items))
 	for _, a := range items {
 		var lineName string
 		if a.ProductionLineName.Valid {

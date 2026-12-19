@@ -126,9 +126,9 @@ func (h *AuthHandler) Me(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var memberships []map[string]any
+	memberships := make([]map[string]any, 0, len(authUser.Memberships))
 	for _, m := range authUser.Memberships {
-		var scopes []string
+		scopes := make([]string, 0, len(m.FacilityScope))
 		for _, s := range m.FacilityScope {
 			scopes = append(scopes, uuid.UUID(s.Bytes).String())
 		}

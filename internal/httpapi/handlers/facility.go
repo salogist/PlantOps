@@ -42,7 +42,7 @@ func (h *FacilityHandler) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var res []map[string]any
+	res := make([]map[string]any, 0, len(facilities))
 	for _, f := range facilities {
 		facUUID := uuid.UUID(f.ID.Bytes)
 		if !middleware.HasFacilityAccess(membership, facUUID) {
@@ -145,7 +145,7 @@ func (h *FacilityHandler) ListProductionLines(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	var res []map[string]any
+	res := make([]map[string]any, 0, len(lines))
 	for _, l := range lines {
 		res = append(res, map[string]any{
 			"id":         uuid.UUID(l.ID.Bytes).String(),

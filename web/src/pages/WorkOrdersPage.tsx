@@ -32,7 +32,7 @@ export const WorkOrdersPage: React.FC = () => {
   const [downtimeId, setDowntimeId] = useState('');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [priority, setPriority] = useState<WorkOrderPriority>('medium');
+  const [priority, setPriority] = useState<WorkOrderPriority>('normal');
   const [createError, setCreateError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -156,7 +156,7 @@ export const WorkOrdersPage: React.FC = () => {
 
   const priorityColors: Record<WorkOrderPriority, string> = {
     low: 'bg-slate-100 text-slate-700',
-    medium: 'bg-blue-100 text-blue-800',
+    normal: 'bg-blue-100 text-blue-800',
     high: 'bg-amber-100 text-amber-800',
     critical: 'bg-red-100 text-red-800',
   };
@@ -331,7 +331,7 @@ export const WorkOrdersPage: React.FC = () => {
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
                 >
                   <option value="low">Low</option>
-                  <option value="medium">Medium</option>
+                  <option value="normal">Normal</option>
                   <option value="high">High</option>
                   <option value="critical">Critical</option>
                 </select>
@@ -433,27 +433,31 @@ export const WorkOrdersPage: React.FC = () => {
                   </h4>
                   <p className="text-sm text-emerald-900 mt-1">{selectedWO.resolution_summary}</p>
                 </div>
+              ) : selectedWO.status === 'in_progress' ? (
+                <form onSubmit={handleComplete} className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
+                  <h4 className="text-xs font-bold uppercase text-slate-700">
+                    Complete Work Order
+                  </h4>
+                  <textarea
+                    required
+                    rows={2}
+                    value={resolutionSummary}
+                    onChange={(e) => setResolutionSummary(e.target.value)}
+                    placeholder="Enter required resolution summary (root cause & fix verified)..."
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"
+                  />
+                  <button
+                    type="submit"
+                    className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-xs font-semibold"
+                  >
+                    Mark Completed
+                  </button>
+                </form>
               ) : (
                 selectedWO.status !== 'cancelled' && (
-                  <form onSubmit={handleComplete} className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
-                    <h4 className="text-xs font-bold uppercase text-slate-700">
-                      Complete Work Order
-                    </h4>
-                    <textarea
-                      required
-                      rows={2}
-                      value={resolutionSummary}
-                      onChange={(e) => setResolutionSummary(e.target.value)}
-                      placeholder="Enter required resolution summary (root cause & fix verified)..."
-                      className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"
-                    />
-                    <button
-                      type="submit"
-                      className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-xs font-semibold"
-                    >
-                      Mark Completed
-                    </button>
-                  </form>
+                  <p className="text-xs text-slate-500 bg-slate-50 border border-slate-200 rounded-xl p-3">
+                    Move this work order to <span className="font-semibold">In Progress</span> before completing it.
+                  </p>
                 )
               )}
 

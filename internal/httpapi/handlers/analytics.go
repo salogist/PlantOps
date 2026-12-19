@@ -66,7 +66,7 @@ func (h *AnalyticsHandler) ByCategory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var res []map[string]any
+	res := make([]map[string]any, 0, len(rows))
 	for _, r := range rows {
 		res = append(res, map[string]any{
 			"category":      r.Category,
@@ -105,7 +105,7 @@ func (h *AnalyticsHandler) TopAssets(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var res []map[string]any
+	res := make([]map[string]any, 0, len(rows))
 	for _, r := range rows {
 		res = append(res, map[string]any{
 			"asset_id":      uuid.UUID(r.AssetID.Bytes).String(),

@@ -74,11 +74,10 @@ export interface Asset {
 export type DowntimeCategory =
   | 'mechanical'
   | 'electrical'
-  | 'operator_error'
-  | 'supply_chain'
-  | 'tooling'
-  | 'software'
-  | 'utility_outage'
+  | 'power_outage'
+  | 'material_shortage'
+  | 'process_issue'
+  | 'operator_reported'
   | 'other';
 
 export interface DowntimeEvent {
@@ -97,7 +96,7 @@ export interface DowntimeEvent {
   created_at: string;
 }
 
-export type WorkOrderPriority = 'low' | 'medium' | 'high' | 'critical';
+export type WorkOrderPriority = 'low' | 'normal' | 'high' | 'critical';
 export type WorkOrderStatus = 'open' | 'in_progress' | 'on_hold' | 'completed' | 'cancelled';
 
 export interface WorkOrder {
@@ -138,7 +137,7 @@ export interface FacilityShift {
 export interface EnergyAvailabilityWindow {
   id: string;
   facility_id: string;
-  window_type: 'planned_outage' | 'peak_tariff' | 'grid_restriction';
+  window_type: 'planned_outage' | 'unplanned_outage' | 'limited_supply' | 'normal_availability';
   starts_at: string;
   ends_at: string;
   description: string;

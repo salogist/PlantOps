@@ -7,11 +7,10 @@ import type { Asset, DowntimeCategory, DowntimeEvent } from '../types/api';
 const CATEGORIES: { id: DowntimeCategory; label: string }[] = [
   { id: 'mechanical', label: 'Mechanical' },
   { id: 'electrical', label: 'Electrical' },
-  { id: 'tooling', label: 'Tooling' },
-  { id: 'operator_error', label: 'Operator' },
-  { id: 'supply_chain', label: 'Material / Supply' },
-  { id: 'utility_outage', label: 'Utility / Power' },
-  { id: 'software', label: 'Software / PLC' },
+  { id: 'power_outage', label: 'Power Outage' },
+  { id: 'material_shortage', label: 'Material Shortage' },
+  { id: 'process_issue', label: 'Process Issue' },
+  { id: 'operator_reported', label: 'Operator Reported' },
   { id: 'other', label: 'Other' },
 ];
 

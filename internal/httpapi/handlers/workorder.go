@@ -116,7 +116,7 @@ func (h *WorkOrderHandler) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var res []map[string]any
+	res := make([]map[string]any, 0, len(items))
 	for _, wo := range items {
 		var assetName, assetCode, assignedName, createdName string
 		if wo.AssetName.Valid {
@@ -469,7 +469,7 @@ func (h *WorkOrderHandler) ListNotes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var res []map[string]any
+	res := make([]map[string]any, 0, len(notes))
 	for _, n := range notes {
 		res = append(res, map[string]any{
 			"id":          uuid.UUID(n.ID.Bytes).String(),
@@ -563,7 +563,7 @@ func (h *WorkOrderHandler) ListSchedules(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	var res []map[string]any
+	res := make([]map[string]any, 0, len(items))
 	for _, s := range items {
 		res = append(res, map[string]any{
 			"id":             uuid.UUID(s.ID.Bytes).String(),
