@@ -558,8 +558,25 @@ func TestTenantIsolation(t *testing.T) {
 	}, "")
 	var resB struct {
 		Token string `json:"token"`
+		User  struct {
+			ID string `json:"id"`
+		} `json:"user"`
 	}
 	_ = json.Unmarshal(recB.Body.Bytes(), &resB)
+
+	// Create Work Order + Note in Tenant A
+	recWOA := doJSON(t, router, http.MethodPost, fmt.Sprintf("/api/v1/facilities/%s/work-orders", resA.Facility.ID), map[string]any{
+		"asset_id": assetA.ID,
+		"title":    "Private WO A",
+		"priority": "normal",
+	}, resA.Token)
+	var woA struct {
+		ID string `json:"id"`
+	}
+	_ = json.Unmarshal(recWOA.Body.Bytes(), &woA)
+	_ = doJSON(t, router, http.MethodPost, fmt.Sprintf("/api/v1/facilities/%s/work-orders/%s/notes", resA.Facility.ID, woA.ID), map[string]any{
+		"note": "Tenant A secret note",
+	}, resA.Token)
 
 	// Tenant B tries to read Org A: MUST BE FORBIDDEN (403)
 	crossOrgRec := doJSON(t, router, http.MethodGet, fmt.Sprintf("/api/v1/organizations/%s", resA.Organization.ID), nil, resB.Token)
@@ -577,6 +594,38 @@ func TestTenantIsolation(t *testing.T) {
 	crossAssetRec := doJSON(t, router, http.MethodGet, fmt.Sprintf("/api/v1/facilities/%s/assets/%s", resA.Facility.ID, assetA.ID), nil, resB.Token)
 	if crossAssetRec.Code != http.StatusForbidden && crossAssetRec.Code != http.StatusNotFound {
 		t.Errorf("broken object level authorization: tenant B accessed Asset A with code %d", crossAssetRec.Code)
+	}
+
+	// Tenant B tries to read/add notes on Tenant A's work order: MUST BE FORBIDDEN (403)
+	crossNotesGet := doJSON(t, router, http.MethodGet, fmt.Sprintf("/api/v1/facilities/%s/work-orders/%s/notes", resA.Facility.ID, woA.ID), nil, resB.Token)
+	if crossNotesGet.Code != http.StatusForbidden {
+		t.Errorf("IDOR: tenant B read Tenant A work order notes with code %d", crossNotesGet.Code)
+	}
+	crossNotesPost := doJSON(t, router, http.MethodPost, fmt.Sprintf("/api/v1/facilities/%s/work-orders/%s/notes", resA.Facility.ID, woA.ID), map[string]any{
+		"note": "injected",
+	}, resB.Token)
+	if crossNotesPost.Code != http.StatusForbidden {
+		t.Errorf("IDOR: tenant B added note to Tenant A work order with code %d", crossNotesPost.Code)
+	}
+
+	// Tenant B tries to read Tenant A's work order notes via Facility B URL: MUST BE NOT FOUND (404)
+	var facB struct {
+		Facility struct {
+			ID string `json:"id"`
+		} `json:"facility"`
+	}
+	_ = json.Unmarshal(recB.Body.Bytes(), &facB)
+	spoofedFacNotes := doJSON(t, router, http.MethodGet, fmt.Sprintf("/api/v1/facilities/%s/work-orders/%s/notes", facB.Facility.ID, woA.ID), nil, resB.Token)
+	if spoofedFacNotes.Code != http.StatusNotFound {
+		t.Errorf("IDOR: tenant B read Tenant A work order notes via Facility B with code %d", spoofedFacNotes.Code)
+	}
+
+	// Tenant A tries to assign its work order to Tenant B's user: MUST BE REJECTED (400)
+	crossAssign := doJSON(t, router, http.MethodPost, fmt.Sprintf("/api/v1/facilities/%s/work-orders/%s/assign", resA.Facility.ID, woA.ID), map[string]any{
+		"technician_id": resB.User.ID,
+	}, resA.Token)
+	if crossAssign.Code != http.StatusBadRequest {
+		t.Errorf("expected 400 rejecting cross-tenant technician assignment, got %d: %s", crossAssign.Code, crossAssign.Body.String())
 	}
 }
 

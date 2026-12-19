@@ -399,6 +399,11 @@ type AddNoteReq struct {
 }
 
 func (h *WorkOrderHandler) AddNote(w http.ResponseWriter, r *http.Request) {
+	facID, err := uuid.Parse(chi.URLParam(r, "facilityID"))
+	if err != nil {
+		httputil.WriteProblem(w, r, http.StatusBadRequest, httputil.CodeBadRequest, "Invalid facility ID")
+		return
+	}
 	workOrderID, err := uuid.Parse(chi.URLParam(r, "workOrderID"))
 	if err != nil {
 		httputil.WriteProblem(w, r, http.StatusBadRequest, httputil.CodeBadRequest, "Invalid work order ID")
@@ -406,11 +411,16 @@ func (h *WorkOrderHandler) AddNote(w http.ResponseWriter, r *http.Request) {
 	}
 
 	authUser := middleware.GetAuthUser(r.Context())
-	if len(authUser.Memberships) == 0 {
-		httputil.WriteProblem(w, r, http.StatusForbidden, httputil.CodeForbidden, "No active memberships")
+	fac, _, err := middleware.AuthorizeFacilityAccess(r.Context(), h.queries, authUser, facID)
+	if err != nil {
+		httputil.WriteProblem(w, r, http.StatusForbidden, httputil.CodeForbidden, "Access to facility denied")
 		return
 	}
-	orgID := uuid.UUID(authUser.Memberships[0].OrganizationID.Bytes)
+	if _, err := h.woService.GetWorkOrder(r.Context(), facID, workOrderID); err != nil {
+		httputil.WriteProblem(w, r, http.StatusNotFound, httputil.CodeNotFound, "Work order not found")
+		return
+	}
+	orgID := uuid.UUID(fac.OrganizationID.Bytes)
 
 	var req AddNoteReq
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -432,9 +442,24 @@ func (h *WorkOrderHandler) AddNote(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *WorkOrderHandler) ListNotes(w http.ResponseWriter, r *http.Request) {
+	facID, err := uuid.Parse(chi.URLParam(r, "facilityID"))
+	if err != nil {
+		httputil.WriteProblem(w, r, http.StatusBadRequest, httputil.CodeBadRequest, "Invalid facility ID")
+		return
+	}
 	workOrderID, err := uuid.Parse(chi.URLParam(r, "workOrderID"))
 	if err != nil {
 		httputil.WriteProblem(w, r, http.StatusBadRequest, httputil.CodeBadRequest, "Invalid work order ID")
+		return
+	}
+
+	authUser := middleware.GetAuthUser(r.Context())
+	if _, _, err := middleware.AuthorizeFacilityAccess(r.Context(), h.queries, authUser, facID); err != nil {
+		httputil.WriteProblem(w, r, http.StatusForbidden, httputil.CodeForbidden, "Access to facility denied")
+		return
+	}
+	if _, err := h.woService.GetWorkOrder(r.Context(), facID, workOrderID); err != nil {
+		httputil.WriteProblem(w, r, http.StatusNotFound, httputil.CodeNotFound, "Work order not found")
 		return
 	}
 

@@ -56,7 +56,7 @@ SET status = 'completed',
     completed_at = $3,
     resolution_summary = $4,
     updated_at = NOW()
-WHERE id = $1 AND facility_id = $2 AND status IN ('open', 'in_progress', 'on_hold')
+WHERE id = $1 AND facility_id = $2 AND status = 'in_progress'
 RETURNING id, organization_id, facility_id, asset_id, downtime_event_id, title, description, priority, status, assigned_to_user_id, due_at, started_at, completed_at, resolution_summary, created_by_user_id, created_at, updated_at
 `
 
