@@ -284,22 +284,24 @@ func (s *Service) CompleteWorkOrder(ctx context.Context, orgID, facilityID, work
 		}
 		updated = res
 
-		return outbox.Emit(ctx, qtx, orgID, facilityID, "work_order", workOrderID, "work_order.completed", map[string]any{
+		if err := outbox.Emit(ctx, qtx, orgID, facilityID, "work_order", workOrderID, "work_order.completed", map[string]any{
 			"work_order_id":      workOrderID.String(),
 			"facility_id":        facilityID.String(),
 			"completed_at":       completedAt.UTC().Format(time.RFC3339),
 			"resolution_summary": summary,
 			"completed_by":       actorID.String(),
+		}); err != nil {
+			return err
+		}
+
+		return audit.NewRecorder(qtx).Record(ctx, orgID, &facilityID, &actorID, "COMPLETE", "work_order", workOrderID, map[string]any{
+			"completed_at": completedAt,
+			"summary":      summary,
 		})
 	})
 	if err != nil {
 		return nil, err
 	}
-
-	_ = s.audit.Record(ctx, orgID, &facilityID, &actorID, "COMPLETE", "work_order", workOrderID, map[string]any{
-		"completed_at": completedAt,
-		"summary":      summary,
-	})
 
 	return &updated, nil
 }

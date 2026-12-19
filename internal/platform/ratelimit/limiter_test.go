@@ -7,6 +7,7 @@ import (
 
 func TestLimiterAllowAndBlock(t *testing.T) {
 	limiter := NewLimiter(3, 1*time.Second)
+	defer limiter.Stop()
 
 	client := "test-client"
 	if !limiter.Allow(client) {
@@ -33,4 +34,8 @@ func TestLimiterAllowAndBlock(t *testing.T) {
 	if !limiter.Allow(client) {
 		t.Fatalf("request after refill should be allowed")
 	}
+
+	// Stop must be safe to call more than once.
+	limiter.Stop()
+	limiter.Stop()
 }

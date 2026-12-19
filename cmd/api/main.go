@@ -73,7 +73,8 @@ func main() {
 			MaxConns:      s.MaxConns(),
 		}
 	})
-	var limiter ratelimit.RateLimiter = ratelimit.NewLimiter(cfg.RateLimitRequestsPerMin, 1*time.Minute)
+	var limiter ratelimit.RateLimiter
+	var stopLimiter func()
 	var cacheStore cache.Cache = cache.NewMemoryCache()
 
 	if cfg.RedisURL != "" {
@@ -88,10 +89,18 @@ func main() {
 			} else {
 				logger.Info("connected to Redis for distributed rate limiting & caching")
 			}
-			limiter = ratelimit.NewRedisLimiter(rdb, cfg.RateLimitRequestsPerMin, 1*time.Minute, logger)
+			rl := ratelimit.NewRedisLimiter(rdb, cfg.RateLimitRequestsPerMin, 1*time.Minute, logger)
+			limiter = rl
+			stopLimiter = rl.Stop
 			cacheStore = cache.NewRedisCache(rdb, logger)
 		}
 	}
+	if limiter == nil {
+		rl := ratelimit.NewLimiter(cfg.RateLimitRequestsPerMin, 1*time.Minute)
+		limiter = rl
+		stopLimiter = rl.Stop
+	}
+	defer stopLimiter()
 
 	// 5. Initialize SQL queries and HTTP router
 	queries := generated.New(db.Pool)

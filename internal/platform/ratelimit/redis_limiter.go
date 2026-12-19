@@ -3,18 +3,22 @@ package ratelimit
 import (
 	"context"
 	"log/slog"
+	"sync/atomic"
 	"time"
 
 	"github.com/redis/go-redis/v9"
 )
 
-var slidingWindowScript = redis.NewScript(`
+// fixedWindowScript enforces a fixed-window counter with key expiration.
+var fixedWindowScript = redis.NewScript(`
 local current = redis.call("INCR", KEYS[1])
 if current == 1 then
     redis.call("PEXPIRE", KEYS[1], ARGV[1])
 end
 return current
 `)
+
+const degradedLogInterval = 30 * time.Second
 
 // RedisLimiter enforces distributed rate limits across multiple API replicas using Redis
 // with automatic graceful fallback to a local in-memory Limiter if Redis is unavailable.
@@ -25,6 +29,7 @@ type RedisLimiter struct {
 	fallback    *Limiter
 	logger      *slog.Logger
 	prefix      string
+	lastWarnNs  atomic.Int64
 }
 
 func NewRedisLimiter(client *redis.Client, maxRequests int, window time.Duration, logger *slog.Logger) *RedisLimiter {
@@ -38,6 +43,10 @@ func NewRedisLimiter(client *redis.Client, maxRequests int, window time.Duration
 	}
 }
 
+func (r *RedisLimiter) Stop() {
+	r.fallback.Stop()
+}
+
 func (r *RedisLimiter) Allow(key string) bool {
 	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
 	defer cancel()
@@ -47,12 +56,16 @@ func (r *RedisLimiter) Allow(key string) bool {
 		windowMs = 60000
 	}
 
-	res, err := slidingWindowScript.Run(ctx, r.client, []string{r.prefix + key}, windowMs).Int64()
+	res, err := fixedWindowScript.Run(ctx, r.client, []string{r.prefix + key}, windowMs).Int64()
 	if err != nil {
 		if r.logger != nil {
-			r.logger.Warn("redis rate limiter degraded, falling back to local limiter",
-				slog.String("error", err.Error()),
-			)
+			now := time.Now().UnixNano()
+			prev := r.lastWarnNs.Load()
+			if now-prev >= int64(degradedLogInterval) && r.lastWarnNs.CompareAndSwap(prev, now) {
+				r.logger.Warn("redis rate limiter degraded, falling back to local limiter",
+					slog.String("error", err.Error()),
+				)
+			}
 		}
 		return r.fallback.Allow(key)
 	}
