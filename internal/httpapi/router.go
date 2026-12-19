@@ -42,7 +42,9 @@ func NewRouter(deps RouterDependencies) http.Handler {
 
 	// Global Middlewares
 	r.Use(appMiddleware.RequestID)
-	r.Use(middleware.RealIP)
+	if deps.Config.TrustProxy {
+		r.Use(middleware.RealIP)
+	}
 	r.Use(appMiddleware.Logger(deps.Logger, deps.Metrics))
 	r.Use(appMiddleware.Recoverer(deps.Logger))
 	r.Use(appMiddleware.BodyLimit(deps.Config.MaxRequestBodyBytes))

@@ -29,6 +29,7 @@ type Config struct {
 	SessionTTL              time.Duration `json:"session_ttl"`
 	SessionCookieSecure     bool          `json:"session_cookie_secure"`
 	AllowedOrigins          []string      `json:"allowed_origins"`
+	TrustProxy              bool          `json:"trust_proxy"`
 	RateLimitRequestsPerMin int           `json:"rate_limit_requests_per_min"`
 	RateLimitLoginAttempts  int           `json:"rate_limit_login_attempts"`
 	RateLimitLoginWindow    time.Duration `json:"rate_limit_login_window"`
@@ -56,6 +57,7 @@ func Load() (*Config, error) {
 		SessionTTL:              getEnvDuration("SESSION_TTL", 7*24*time.Hour), // 7 days
 		SessionCookieSecure:     getEnvBool("SESSION_COOKIE_SECURE", false),
 		AllowedOrigins:          getEnvSlice("ALLOWED_ORIGINS", []string{"http://localhost:3000", "http://localhost:8080", "http://localhost:5173"}),
+		TrustProxy:              getEnvBool("TRUST_PROXY", false),
 		RateLimitRequestsPerMin: getEnvInt("RATE_LIMIT_REQUESTS_PER_MIN", 120),
 		RateLimitLoginAttempts:  getEnvInt("RATE_LIMIT_LOGIN_ATTEMPTS", 10),
 		RateLimitLoginWindow:    getEnvDuration("RATE_LIMIT_LOGIN_WINDOW", 15*time.Minute),

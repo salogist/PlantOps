@@ -3,7 +3,6 @@ package middleware
 import (
 	"net"
 	"net/http"
-	"strings"
 
 	"github.com/plantops/plantops/internal/httputil"
 	"github.com/plantops/plantops/internal/platform/ratelimit"
@@ -26,14 +25,8 @@ func RateLimit(limiter ratelimit.RateLimiter) func(http.Handler) http.Handler {
 	}
 }
 
+// getClientIP trusts r.RemoteAddr only; proxy header parsing is gated by TRUST_PROXY via chi middleware.RealIP.
 func getClientIP(r *http.Request) string {
-	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-		parts := strings.Split(xff, ",")
-		return strings.TrimSpace(parts[0])
-	}
-	if xrip := r.Header.Get("X-Real-IP"); xrip != "" {
-		return strings.TrimSpace(xrip)
-	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err == nil {
 		return host
