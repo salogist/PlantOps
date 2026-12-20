@@ -17,7 +17,7 @@ export const CalendarPage: React.FC = () => {
   const [shiftError, setShiftError] = useState<string | null>(null);
 
   // Energy Window Form
-  const [winType, setWinType] = useState<'planned_outage' | 'peak_tariff' | 'grid_restriction'>('planned_outage');
+  const [winType, setWinType] = useState<EnergyAvailabilityWindow['window_type']>('planned_outage');
   const [winStart, setWinStart] = useState('');
   const [winEnd, setWinEnd] = useState('');
   const [winDesc, setWinDesc] = useState('');
@@ -199,8 +199,9 @@ export const CalendarPage: React.FC = () => {
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"
                 >
                   <option value="planned_outage">Planned Outage</option>
-                  <option value="peak_tariff">Peak Tariff</option>
-                  <option value="grid_restriction">Grid Restriction</option>
+                  <option value="unplanned_outage">Unplanned Outage</option>
+                  <option value="limited_supply">Limited Supply</option>
+                  <option value="normal_availability">Normal Availability</option>
                 </select>
               </div>
               <div className="grid grid-cols-2 gap-3">

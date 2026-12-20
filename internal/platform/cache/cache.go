@@ -51,13 +51,24 @@ func (c *MemoryCache) Get(_ context.Context, key string) ([]byte, bool) {
 	return cp, true
 }
 
+const memoryCacheSweepThreshold = 1024
+
 func (c *MemoryCache) Set(_ context.Context, key string, value []byte, ttl time.Duration) {
 	cp := make([]byte, len(value))
 	copy(cp, value)
+	now := time.Now()
 	c.mu.Lock()
+	// ponytail: lazy expired-key sweep; add LRU/max-entries cap if memory pressure occurs.
+	if len(c.entries) > memoryCacheSweepThreshold {
+		for k, entry := range c.entries {
+			if now.After(entry.expiresAt) {
+				delete(c.entries, k)
+			}
+		}
+	}
 	c.entries[key] = memoryEntry{
 		data:      cp,
-		expiresAt: time.Now().Add(ttl),
+		expiresAt: now.Add(ttl),
 	}
 	c.mu.Unlock()
 }

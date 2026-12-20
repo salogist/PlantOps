@@ -16,6 +16,8 @@ type Limiter struct {
 	capacity   int
 	refillRate float64 // tokens per second
 	ttl        time.Duration
+	done       chan struct{}
+	stopOnce   sync.Once
 }
 
 type clientBucket struct {
@@ -31,10 +33,18 @@ func NewLimiter(maxRequests int, window time.Duration) *Limiter {
 		capacity:   maxRequests,
 		refillRate: refillRate,
 		ttl:        window * 2,
+		done:       make(chan struct{}),
 	}
 
 	go l.cleanupLoop(window)
 	return l
+}
+
+// Stop terminates the background cleanup goroutine. Safe to call multiple times.
+func (l *Limiter) Stop() {
+	l.stopOnce.Do(func() {
+		close(l.done)
+	})
 }
 
 func (l *Limiter) Allow(key string) bool {
@@ -70,14 +80,20 @@ func (l *Limiter) Allow(key string) bool {
 
 func (l *Limiter) cleanupLoop(interval time.Duration) {
 	ticker := time.NewTicker(interval)
-	for range ticker.C {
-		l.mu.Lock()
-		now := time.Now()
-		for k, b := range l.limits {
-			if now.Sub(b.lastAccess) > l.ttl {
-				delete(l.limits, k)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-l.done:
+			return
+		case <-ticker.C:
+			l.mu.Lock()
+			now := time.Now()
+			for k, b := range l.limits {
+				if now.Sub(b.lastAccess) > l.ttl {
+					delete(l.limits, k)
+				}
 			}
+			l.mu.Unlock()
 		}
-		l.mu.Unlock()
 	}
 }

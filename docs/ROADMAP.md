@@ -88,12 +88,12 @@ To keep progress auditable and production-safe:
 - [x] **ADR-0008**: PostgreSQL read/write splitting, partitioning, and Row-Level Security
 - [x] **Read/Write Connection Splitting**:
   - Route heavy `/analytics/*` and CSV export queries to `ReadPoolOrPrimary()` (`DATABASE_READ_URL` with automatic primary fallback)
-- [x] **Cursor-Based (Keyset) Pagination**:
-  - Add keyset cursor encoding (`internal/httputil/cursor.go`), composite cursor indexes, and `sqlc` cursor queries for `downtime_events` and `audit_logs`
+- [ ] **Cursor-Based (Keyset) Pagination (Deferred Wiring)**:
+  - Keyset cursor encoding (`internal/httputil/cursor.go`), composite cursor indexes, and `sqlc` cursor queries exist for `downtime_events` and `audit_logs`, but HTTP endpoints still use `limit`/`offset` (see ADR-0009)
 - [x] **Table Partitioning**:
   - Document online monthly range-partitioning & archival runbook (`docs/runbooks/db-partitioning.md`)
-- [x] **PostgreSQL Row-Level Security (RLS)**:
-  - Enable RLS policies on `assets`, `downtime_events`, `work_orders`, and `audit_logs` with `DB.RunInOrgTx` session context enforcement
+- [ ] **PostgreSQL Row-Level Security (RLS) (Deferred Wiring)**:
+  - Migration enables RLS policies and `DB.RunInOrgTx` exists, but production paths still use the owner role without setting `app.current_org_id`; tenant isolation is enforced in app middleware and SQL `WHERE` clauses (see ADR-0009)
 
 ### Phase 7: Load Testing, Chaos Drills & Kubernetes Readiness (`sre/07-load-chaos-k8s`)
 **Goal:** Verify reliability under stress and automate production deployment guardrails.
@@ -137,3 +137,16 @@ To keep progress auditable and production-safe:
   - Add `govulncheck ./...` and Trivy container image scanning (`CRITICAL,HIGH` gate) in CI
 - [x] **Automated GHCR Release Pipeline (`.github/workflows/release.yml`)**:
   - Publish tagged container images to `ghcr.io` and generate GitHub Releases on `v*.*.*` tags; document in `docs/security/supply-chain.md`
+
+### Phase 11: Architecture Hardening (`fix/11-architecture-hardening`)
+**Goal:** Close real security, reliability, resource-leak, and API/UI contract defects without introducing speculative abstractions.
+
+- [x] **ADR-0009**: Architecture hardening trade-offs, deferred complexity, and honest status of Phase 6 primitives
+- [x] **Tenant & Domain Invariants**:
+  - Close IDORs on work order notes (`AddNote`, `ListNotes`), validate org membership on `AssignWorkOrder`, and enforce `in_progress -> completed` in service and SQL
+- [x] **Middleware Hardening**:
+  - Preserve `http.Flusher`/`Unwrap()` for SSE, bound unmatched route metrics labels, harden CORS/idempotency, and gate `RealIP` behind `TRUST_PROXY`
+- [x] **Resource Leaks, Outbox & Audit Atomicity**:
+  - Add `MemoryCache` lazy expired-key sweep, `Limiter.Stop()`, throttled Redis fallback warnings, 5-minute outbox lease recovery, and transactional audit recording
+- [x] **Contract Alignment & Small Refactors**:
+  - Align frontend enums with backend validators, return `[]` instead of `null` for empty lists, split `handlers/schedule.go`, and export `middleware.ExtractToken`

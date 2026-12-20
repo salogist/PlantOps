@@ -91,7 +91,7 @@ func (h *SchedulingHandler) ListShifts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var res []map[string]any
+	res := make([]map[string]any, 0, len(shifts))
 	for _, s := range shifts {
 		startStr := fmtDuration(s.StartsAtLocal.Microseconds)
 		endStr := fmtDuration(s.EndsAtLocal.Microseconds)
@@ -192,7 +192,7 @@ func (h *SchedulingHandler) ListEnergyWindows(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	var res []map[string]any
+	res := make([]map[string]any, 0, len(items))
 	for _, ew := range items {
 		var createdBy string
 		if ew.CreatedByName.Valid {

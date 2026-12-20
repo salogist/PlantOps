@@ -213,6 +213,25 @@ func (s *Service) UpdateStatus(ctx context.Context, orgID, facilityID, workOrder
 }
 
 func (s *Service) AssignWorkOrder(ctx context.Context, orgID, facilityID, workOrderID uuid.UUID, technicianID uuid.UUID, actorID uuid.UUID) (*generated.WorkOrder, error) {
+	wo, err := s.queries.GetWorkOrderByID(ctx, generated.GetWorkOrderByIDParams{
+		ID:         pgtype.UUID{Bytes: workOrderID, Valid: true},
+		FacilityID: pgtype.UUID{Bytes: facilityID, Valid: true},
+	})
+	if err != nil {
+		return nil, ErrWorkOrderNotFound
+	}
+	if wo.Status == "completed" || wo.Status == "cancelled" {
+		return nil, fmt.Errorf("%w: cannot assign work order with status %s", ErrInvalidStatusTransition, wo.Status)
+	}
+
+	member, err := s.queries.GetMembershipByUserAndOrg(ctx, generated.GetMembershipByUserAndOrgParams{
+		OrganizationID: pgtype.UUID{Bytes: orgID, Valid: true},
+		UserID:         pgtype.UUID{Bytes: technicianID, Valid: true},
+	})
+	if err != nil || member.Status != "active" {
+		return nil, fmt.Errorf("technician is not an active member of this organization")
+	}
+
 	updated, err := s.queries.AssignWorkOrder(ctx, generated.AssignWorkOrderParams{
 		ID:               pgtype.UUID{Bytes: workOrderID, Valid: true},
 		FacilityID:       pgtype.UUID{Bytes: facilityID, Valid: true},
@@ -247,7 +266,7 @@ func (s *Service) CompleteWorkOrder(ctx context.Context, orgID, facilityID, work
 		return nil, ErrWorkOrderNotFound
 	}
 
-	if wo.Status == "completed" || wo.Status == "cancelled" {
+	if !IsValidStatusTransition(wo.Status, "completed") {
 		return nil, fmt.Errorf("%w: cannot complete work order with status %s", ErrInvalidStatusTransition, wo.Status)
 	}
 
@@ -265,22 +284,24 @@ func (s *Service) CompleteWorkOrder(ctx context.Context, orgID, facilityID, work
 		}
 		updated = res
 
-		return outbox.Emit(ctx, qtx, orgID, facilityID, "work_order", workOrderID, "work_order.completed", map[string]any{
+		if err := outbox.Emit(ctx, qtx, orgID, facilityID, "work_order", workOrderID, "work_order.completed", map[string]any{
 			"work_order_id":      workOrderID.String(),
 			"facility_id":        facilityID.String(),
 			"completed_at":       completedAt.UTC().Format(time.RFC3339),
 			"resolution_summary": summary,
 			"completed_by":       actorID.String(),
+		}); err != nil {
+			return err
+		}
+
+		return audit.NewRecorder(qtx).Record(ctx, orgID, &facilityID, &actorID, "COMPLETE", "work_order", workOrderID, map[string]any{
+			"completed_at": completedAt,
+			"summary":      summary,
 		})
 	})
 	if err != nil {
 		return nil, err
 	}
-
-	_ = s.audit.Record(ctx, orgID, &facilityID, &actorID, "COMPLETE", "work_order", workOrderID, map[string]any{
-		"completed_at": completedAt,
-		"summary":      summary,
-	})
 
 	return &updated, nil
 }

@@ -34,7 +34,7 @@ func NewAuthMiddleware(authService *auth.Service, cookieName string) *AuthMiddle
 
 func (m *AuthMiddleware) Authenticate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		token := m.extractToken(r)
+		token := ExtractToken(r, m.cookieName)
 		if token == "" {
 			httputil.WriteProblem(w, r, http.StatusUnauthorized,
 				httputil.CodeUnauthorized,
@@ -57,7 +57,8 @@ func (m *AuthMiddleware) Authenticate(next http.Handler) http.Handler {
 	})
 }
 
-func (m *AuthMiddleware) extractToken(r *http.Request) string {
+// ExtractToken reads a session token from the Authorization Bearer header or session cookie.
+func ExtractToken(r *http.Request, cookieName string) string {
 	// 1. Authorization: Bearer <token>
 	authHeader := r.Header.Get("Authorization")
 	if strings.HasPrefix(authHeader, "Bearer ") {
@@ -65,7 +66,7 @@ func (m *AuthMiddleware) extractToken(r *http.Request) string {
 	}
 
 	// 2. Cookie
-	cookie, err := r.Cookie(m.cookieName)
+	cookie, err := r.Cookie(cookieName)
 	if err == nil && cookie != nil && cookie.Value != "" {
 		return strings.TrimSpace(cookie.Value)
 	}

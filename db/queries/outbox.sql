@@ -16,14 +16,15 @@ RETURNING *;
 WITH cte AS (
     SELECT id
     FROM outbox_events
-    WHERE status = 'pending'
-      AND next_attempt_at <= now()
+    WHERE (status = 'pending' AND next_attempt_at <= now())
+       OR (status = 'processing' AND next_attempt_at <= now())
     ORDER BY next_attempt_at ASC, created_at ASC
     LIMIT $1
     FOR UPDATE SKIP LOCKED
 )
 UPDATE outbox_events e
-SET status = 'processing'
+SET status = 'processing',
+    next_attempt_at = now() + interval '5 minutes'
 FROM cte
 WHERE e.id = cte.id
 RETURNING e.*;

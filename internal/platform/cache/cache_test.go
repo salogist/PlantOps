@@ -2,6 +2,7 @@ package cache
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 )
@@ -25,5 +26,23 @@ func TestMemoryCacheSetGetDeleteAndExpiry(t *testing.T) {
 	c.Delete(ctx, "key2")
 	if _, ok := c.Get(ctx, "key2"); ok {
 		t.Fatalf("expected key2 to be deleted")
+	}
+}
+
+func TestMemoryCacheSweepsExpiredOnWrite(t *testing.T) {
+	c := NewMemoryCache()
+	ctx := context.Background()
+
+	for i := 0; i <= memoryCacheSweepThreshold; i++ {
+		c.Set(ctx, fmt.Sprintf("k-%d", i), []byte("v"), 5*time.Millisecond)
+	}
+	time.Sleep(15 * time.Millisecond)
+	c.Set(ctx, "fresh", []byte("ok"), time.Minute)
+
+	c.mu.RLock()
+	remaining := len(c.entries)
+	c.mu.RUnlock()
+	if remaining != 1 {
+		t.Fatalf("expected expired keys swept leaving 1 entry, got %d", remaining)
 	}
 }

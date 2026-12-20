@@ -31,7 +31,7 @@ func (h *OrganizationHandler) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var res []map[string]any
+	res := make([]map[string]any, 0, len(orgs))
 	for _, o := range orgs {
 		res = append(res, map[string]any{
 			"id":         uuid.UUID(o.ID.Bytes).String(),
@@ -133,7 +133,7 @@ func (h *OrganizationHandler) ListMembers(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	var res []map[string]any
+	res := make([]map[string]any, 0, len(members))
 	for _, m := range members {
 		res = append(res, map[string]any{
 			"id":         uuid.UUID(m.ID.Bytes).String(),
@@ -260,7 +260,7 @@ func (h *OrganizationHandler) ListAuditLogs(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	var res []map[string]any
+	res := make([]map[string]any, 0, len(logs))
 	for _, l := range logs {
 		var actorEmail, actorName string
 		if l.ActorEmail.Valid {
@@ -310,7 +310,7 @@ func (h *OrganizationHandler) ListOutboxEvents(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	var res []map[string]any
+	res := make([]map[string]any, 0, len(events))
 	for _, ev := range events {
 		var processedAt *string
 		if ev.ProcessedAt.Valid {

@@ -34,6 +34,16 @@ func (w *responseWriterInterceptor) Write(b []byte) (int, error) {
 	return n, err
 }
 
+func (w *responseWriterInterceptor) Flush() {
+	if f, ok := w.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+
+func (w *responseWriterInterceptor) Unwrap() http.ResponseWriter {
+	return w.ResponseWriter
+}
+
 func Logger(logger *slog.Logger, metrics *observability.Metrics) func(http.Handler) http.Handler {
 	tracer := otel.Tracer("plantops-http")
 	return func(next http.Handler) http.Handler {
@@ -60,11 +70,13 @@ func Logger(logger *slog.Logger, metrics *observability.Metrics) func(http.Handl
 				status = http.StatusOK
 			}
 
-			routePattern := r.URL.Path
+			routePattern := "unmatched"
 			if rctx := chi.RouteContext(ctx); rctx != nil && rctx.RoutePattern() != "" {
 				routePattern = rctx.RoutePattern()
 				span.SetName(r.Method + " " + routePattern)
 				span.SetAttributes(attribute.String("http.route", routePattern))
+			} else {
+				span.SetName(r.Method + " unmatched")
 			}
 			span.SetAttributes(attribute.Int("http.response.status_code", status))
 			if status >= 500 {

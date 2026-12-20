@@ -111,7 +111,7 @@ func (s *Service) ReportDowntime(ctx context.Context, orgID, facilityID uuid.UUI
 		event = created
 
 		eventID := uuid.UUID(event.ID.Bytes)
-		return outbox.Emit(ctx, qtx, orgID, facilityID, "downtime_event", eventID, "downtime.reported", map[string]any{
+		if err := outbox.Emit(ctx, qtx, orgID, facilityID, "downtime_event", eventID, "downtime.reported", map[string]any{
 			"event_id":    eventID.String(),
 			"facility_id": facilityID.String(),
 			"asset_id":    p.AssetID,
@@ -119,17 +119,18 @@ func (s *Service) ReportDowntime(ctx context.Context, orgID, facilityID uuid.UUI
 			"description": strings.TrimSpace(p.Description),
 			"started_at":  startedAt.UTC().Format(time.RFC3339),
 			"reported_by": reporterID.String(),
+		}); err != nil {
+			return err
+		}
+
+		return audit.NewRecorder(qtx).Record(ctx, orgID, &facilityID, &reporterID, "REPORT_DOWNTIME", "downtime_event", eventID, map[string]any{
+			"category":   category,
+			"started_at": startedAt,
 		})
 	})
 	if err != nil {
 		return nil, err
 	}
-
-	eventID := uuid.UUID(event.ID.Bytes)
-	_ = s.audit.Record(ctx, orgID, &facilityID, &reporterID, "REPORT_DOWNTIME", "downtime_event", eventID, map[string]any{
-		"category":   category,
-		"started_at": startedAt,
-	})
 
 	return &event, nil
 }
@@ -247,22 +248,24 @@ func (s *Service) ResolveDowntime(ctx context.Context, orgID, facilityID, eventI
 		}
 		resolved = res
 
-		return outbox.Emit(ctx, qtx, orgID, facilityID, "downtime_event", eventID, "downtime.resolved", map[string]any{
+		if err := outbox.Emit(ctx, qtx, orgID, facilityID, "downtime_event", eventID, "downtime.resolved", map[string]any{
 			"event_id":         eventID.String(),
 			"facility_id":      facilityID.String(),
 			"ended_at":         endedAt.UTC().Format(time.RFC3339),
 			"duration_minutes": endedAt.Sub(event.StartedAt.Time).Minutes(),
 			"resolved_by":      resolverID.String(),
+		}); err != nil {
+			return err
+		}
+
+		return audit.NewRecorder(qtx).Record(ctx, orgID, &facilityID, &resolverID, "RESOLVE_DOWNTIME", "downtime_event", eventID, map[string]any{
+			"ended_at":         endedAt,
+			"duration_minutes": endedAt.Sub(event.StartedAt.Time).Minutes(),
 		})
 	})
 	if err != nil {
 		return nil, err
 	}
-
-	_ = s.audit.Record(ctx, orgID, &facilityID, &resolverID, "RESOLVE_DOWNTIME", "downtime_event", eventID, map[string]any{
-		"ended_at":         endedAt,
-		"duration_minutes": endedAt.Sub(event.StartedAt.Time).Minutes(),
-	})
 
 	return &resolved, nil
 }

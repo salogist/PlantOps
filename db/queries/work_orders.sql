@@ -69,7 +69,7 @@ SET status = 'completed',
     completed_at = $3,
     resolution_summary = $4,
     updated_at = NOW()
-WHERE id = $1 AND facility_id = $2 AND status IN ('open', 'in_progress', 'on_hold')
+WHERE id = $1 AND facility_id = $2 AND status = 'in_progress'
 RETURNING *;
 
 -- name: CreateWorkOrderNote :one
